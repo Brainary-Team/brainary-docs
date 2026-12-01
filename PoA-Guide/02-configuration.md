@@ -199,6 +199,26 @@ max_concurrent_threads_per_session = 8
 
 超过上限时，`start_session` 和 `run_once` 抛出 [MultiAgentError](05-api-reference/01-agent.md#multiagenterror)：层级超过 `max_depth` 时 code 为 `AGENT_DEPTH_LIMIT`，数量达到上限时为 `AGENT_LIMIT_REACHED`。程序开启的会话较多时，取得结果后及时关闭会话，或调高 `max_concurrent_threads_per_session`。
 
+### 记忆上限
+
+[Working Memory](05-api-reference/10-working-memory/01-memory.md#作用域与保存) 与长期记忆的上限在 `[poa.memory]` 中调整，不写时使用默认值：
+
+```toml
+[poa.memory]
+max_data_bytes = 10485760
+max_snapshots_per_document = 200
+```
+
+| 配置 | 默认值 | 说明 |
+| --- | --- | --- |
+| `max_schema_bytes` | `5242880`（5 MiB） | 一份声明的最大字节数，超过时登记返回 `SCHEMA_TOO_LARGE` |
+| `max_data_bytes` | `5242880`（5 MiB） | 一次写入的整份数据的最大字节数，超过时返回 `DATA_TOO_LARGE` |
+| `max_snapshots_per_document` | `100` | 每份文档保留的快照数，最大 10000 |
+| `max_snapshot_bytes_per_document` | `67108864`（64 MiB） | 每份文档的快照合计字节数。超过时先淘汰最旧的快照，最新的一个总是保留 |
+| `max_runs_per_thread` | `100` | 每个线程保留 Working Memory 的运行数。新的运行登记 Working Memory 时删除更早的 |
+
+字节数按 JSON 文本的 UTF-8 字节计。每一项至少为 1，写 0 时配置文件无法加载。
+
 ### 命令行参数
 
 运行 `brainary poa` 时，命令行参数优先于 `config.toml`：
@@ -215,7 +235,7 @@ brainary poa dist/my-poa.poa -s workspace-write -c agents.max_depth=2
 | `-C <目录>` | agent 的工作目录，默认为执行命令的目录 |
 | `--skip-git-repo-check` | 允许在 Git 仓库外运行 |
 | `--json` | 以 JSONL 输出运行事件 |
-| `--ephemeral` | 不保存程序本身的会话记录 |
+| `--ephemeral` | 不保存程序本身的会话记录，Working Memory 也只在内存中 |
 
 完整参数用 `brainary poa --help` 查看。
 
@@ -223,7 +243,7 @@ brainary poa dist/my-poa.poa -s workspace-write -c agents.max_depth=2
 
 程序本身，以及它用 `start_session`、`run_once` 开启的每个会话（包括其中 agent 创建的各层子 agent），各自的完整对话默认保存在 `~/.brainary/sessions/`：
 
-- 程序本身：`brainary poa` 加 `--ephemeral`，或用 Python SDK 时在 `thread_start` 中传 `ephemeral=True`，不保存程序本身的会话记录。
+- 程序本身：`brainary poa` 加 `--ephemeral`，或用 Python SDK 时在 `thread_start` 中传 `ephemeral=True`，不保存程序本身的会话记录，Working Memory 也只在内存中。
 - 程序开启的会话：在 [AgentConfig](05-api-reference/02-agent-config.md#agentconfig) 中设 `ephemeral: true`，或在 [start_session](05-api-reference/03-agent-executor.md#startsessionoptions)、[run_once](05-api-reference/03-agent-executor.md#runonceoptions) 的选项中传 `ephemeral: true`（覆盖 AgentConfig 的设置），不保存这个会话的记录。都不设置时照常保存，即使程序本身不保存。
 
 ## manifest.toml

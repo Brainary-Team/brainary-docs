@@ -38,8 +38,8 @@ Agent、AgentSession、AgentResult、AgentStatus、InterruptResult、CloseResult
 
 | 文件 | 内容 |
 | --- | --- |
-| [quickstart](05-api-reference/10-working-memory/00-quickstart.md) | 声明、生成、装载和一次 List 读写 |
-| [声明、登记与句柄](05-api-reference/10-working-memory/01-memory.md) | 集合声明、register_schema 与 load_data、句柄与集合名，以及 Working Memory 的作用域、默认序与结果规模 |
+| [quickstart](05-api-reference/10-working-memory/00-quickstart.md) | 声明、生成、载入和一次 List 读写 |
+| [声明、登记与句柄](05-api-reference/10-working-memory/01-memory.md) | 集合声明、register_schema 与 load_data、句柄与集合名，以及 Working Memory 的作用域、保存、默认序与结果规模 |
 | [BGraph](05-api-reference/10-working-memory/02-bgraph.md) | 图的节点与边读写、一跳邻接和查询 |
 | [BTree](05-api-reference/10-working-memory/03-btree.md) | 树的读写、约束模型和层级查询 |
 | [BList 与 BMap](05-api-reference/10-working-memory/04-blist-bmap.md) | 有序项追加与键值读写 |
@@ -80,4 +80,4 @@ Agent、AgentSession、AgentResult、AgentStatus、InterruptResult、CloseResult
 | BTree | [BTree](05-api-reference/10-working-memory/03-btree.md) |
 | BList、BMap | [BList 与 BMap](05-api-reference/10-working-memory/04-blist-bmap.md) |
 | BNode、BEdge、BPage、BListItem、BMapItem、BNeighborItem | [Working Memory 元素与返回类型](05-api-reference/10-working-memory/05-elements.md) |
-| WmError、WmUsageError、WmRequestError、WmTransportError、WmErrorCode | [Working Memory 异常](05-api-reference/10-working-memory/06-errors.md) |
+| WmError、WmUsageError、WmRequestError、WmTransportError、错误码 | [Working Memory 异常](05-api-reference/10-working-memory/06-errors.md) |
