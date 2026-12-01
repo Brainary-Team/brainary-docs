@@ -1,10 +1,10 @@
 # 示例
 
-两个完整程序：代码审查展示业务输入和 `create_agent` 的用法，随包携带 MCP 工具展示如何把 MCP server 和程序打进同一个包。两个项目都从 [PoA 模板](01-quickstart.md#2-创建项目) 创建，用 `pnpm package` 打包。运行前在 `config.toml` 中 [开启多 agent](02-configuration.md#开启多-agent)。
+两个完整程序：代码审查展示业务输入和多轮会话的用法，随包携带 MCP 工具展示如何把 MCP server 和程序打进同一个包。两个项目都从 [PoA 模板](01-quickstart.md#2-创建项目) 创建，用 `pnpm package` 打包。运行前在 `config.toml` 中 [开启多 agent](02-configuration.md#开启多-agent)。
 
 ## 代码审查
 
-调用方传入要审查的文件和审查重点。程序用 `create_agent` 创建一个审查 agent，逐个文件审查，再让它在同一段对话里挑出最需要先修的问题。
+调用方传入要审查的文件和审查重点。程序用 `start_session` 启动一个审查 agent，逐个文件审查，再让它在同一段对话里挑出最需要先修的问题。
 
 ```text
 code-review/
@@ -44,39 +44,39 @@ entry = "main.js"
 `src/main.ts`：
 
 ```ts
-import { AgentExecutor, POA_INPUT, text } from "@brainary/poa-sdk";
+import { Agent, AgentExecutor, POA_INPUT, text } from "@brainary/poa-sdk";
 import type { InputParams } from "../input_schema";
 
-// 1. 读取输入，没传 focus 时使用默认值
-const { files, focus = "错误处理" } = POA_INPUT as unknown as InputParams;
-
-// 2. 创建审查 agent：指定模型和开发者指令
-const agents = new AgentExecutor();
-const reviewer = await agents.create_agent({
+// 1. 定义审查 agent：指定模型和开发者指令
+const reviewer = Agent.create_agent({
   name: "reviewer",
   description: "审查代码",
   agent_config: {
-    model: { model_id: "gpt-5.6-luna" },
+    model: "gpt-5.6-luna",
     developer_instructions: "你是代码审查员，只报告能在代码中找到依据的问题。",
   },
 });
 
-// 3. 逐个文件审查，每次审查都在同一段对话中进行
+// 2. 读取输入，没传 focus 时使用默认值
+const { files, focus = "错误处理" } = POA_INPUT as unknown as InputParams;
+
+// 3. 启动会话，逐个文件审查，每次审查都在同一段对话中进行
+const session = await new AgentExecutor().start_session(reviewer);
 for (const file of files) {
-  const review = await reviewer.run(`审查 ${file}，重点关注${focus}。用不超过三条要点列出问题。`, undefined, 600_000);
+  const review = await session.run(`审查 ${file}，重点关注${focus}。用不超过三条要点列出问题。`, undefined, 600_000);
   text(`## ${file}\n${review.result}`);
 }
 
 // 4. 让它综合前面的审查结果
-const top = await reviewer.run("综合前面所有文件的审查结果，只指出最需要先修的一个问题，并说明原因。", undefined, 600_000);
+const top = await session.run("综合前面所有文件的审查结果，只指出最需要先修的一个问题，并说明原因。", undefined, 600_000);
 text(`## 优先修复\n${top.result}`);
 
-await reviewer.close();
+await session.close();
 ```
 
-- `create_agent` 创建的 agent 保留对话历史，第 4 步不必重复各文件的审查内容。
+- 同一个会话保留对话历史，第 4 步不必重复各文件的审查内容。
 - agent 使用与程序相同的沙箱。按默认的 `read-only` 沙箱运行时，审查过程不会修改文件，见 [沙箱](02-configuration.md#沙箱)。
-- `model.model_id` 须是 `config.toml` 中 `model_provider` 提供的模型，见 [配置 provider](02-configuration.md#配置-provider)。
+- `model` 须是 `config.toml` 中 `model_provider` 提供的模型，见 [配置 provider](02-configuration.md#配置-provider)。
 
 打包后，通过 Python SDK 传入输入运行：
 
@@ -170,7 +170,7 @@ process.stdin.on("data", (chunk) => {
 `src/main.ts` 先调用工具，再让 agent 处理工具的返回：
 
 ```ts
-import { AgentExecutor, McpExecutor, text } from "@brainary/poa-sdk";
+import { Agent, AgentExecutor, McpExecutor, text } from "@brainary/poa-sdk";
 
 // 1. 调用随包携带的 server：server 名、工具名、参数
 const result = await new McpExecutor().call_mcp_tool("echo", "echo", { text: "你好" });
@@ -178,11 +178,13 @@ if (result.isError) throw new Error("echo 调用失败");
 text(result.content);
 
 // 2. 把工具的返回交给 agent
-const agents = new AgentExecutor();
-const handle = await agents.spawn_agent({ message: `把这段工具返回的文本翻译成英文，只回复译文：${JSON.stringify(result.content)}` });
-const reply = await agents.acquire_agent_result(handle.agent_id, 300_000);
+const translator = Agent.create_agent({ name: "translator" });
+const reply = await new AgentExecutor().run_once(
+  translator,
+  `把这段工具返回的文本翻译成英文，只回复译文：${JSON.stringify(result.content)}`,
+  { timeout_ms: 300_000 },
+);
 text(reply.result);
-await agents.close(handle.agent_id);
 ```
 
 - 打包时 `mcp/` 目录随包写入，运行时按 `shell` 启动 server；`shell` 中的命令要在运行环境里可用，上例需要 Node.js。

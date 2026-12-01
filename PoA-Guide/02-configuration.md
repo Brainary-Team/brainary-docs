@@ -4,7 +4,7 @@ PoA 用到两个配置文件：
 
 | 文件 | 作用 |
 | --- | --- |
-| `~/.brainary/config.toml` | Brainary 的运行配置：模型、沙箱、多 agent 开关、agent 层级和数量，对本机运行的所有 PoA 生效 |
+| `~/.brainary/config.toml` | Brainary 的运行配置：模型、LLM profile、沙箱、多 agent 开关、agent 层级和数量，对本机运行的所有 PoA 生效 |
 | `manifest.toml` | 包的配置：名称、入口、随包携带的 MCP server，随包分发 |
 
 ## config.toml
@@ -29,6 +29,10 @@ base_url = "https://api.deepseek.com/anthropic/v1"
 env_key = "DEEPSEEK_API_KEY"
 wire_api = "anthropic"
 
+[llm_profiles.deepseek_pro]
+model_provider = "deepseek"
+model = "deepseek-v4-pro"
+
 [features]
 code_mode = true
 multi_agent_v3 = true
@@ -42,6 +46,7 @@ max_concurrent_threads_per_session = 8
 | --- | --- |
 | `model` | 默认模型 ID |
 | `model_provider` | 使用的 provider 的 id，即 `[model_providers.<id>]` 中的 `<id>` |
+| `[llm_profiles.<name>]` | agent 可以选用的 provider 和模型，见 [LLM profile](#llm-profile) |
 | `sandbox_mode` | 默认沙箱，见 [沙箱](#沙箱) |
 | `suppress_unstable_features_warning` | 不显示实验功能提示；`code_mode` 和 `multi_agent_v3` 是实验功能 |
 | `[features]` 中的 `code_mode` | 开启代码模式。PoA 程序在代码模式中运行，必须开启；未开启时运行失败，报 `unsupported custom tool call: exec` |
@@ -72,42 +77,77 @@ VENDOR_API_KEY=替换为主模型服务的 API Key
 DEEPSEEK_API_KEY=替换为 DeepSeek 的 API Key
 ```
 
-程序和它派出、创建的所有 agent 都使用 `model_provider` 指定的 provider。`spawn_agent` 派出的 agent 使用与程序相同的模型；`create_agent` 可以在 `model.model_id` 中指定该 provider 提供的其他模型：
+程序使用 `model_provider` 指定的 provider 和 `model` 指定的模型。程序启动的 agent 默认与程序相同；在 [AgentConfig](05-api-reference/02-agent-config.md) 中可以用 `model` 指定该 provider 提供的其他模型，或用 `profile` 选用 [LLM profile](#llm-profile) 中的 provider 和模型：
 
 ```ts
-import { AgentExecutor, text } from "@brainary/poa-sdk";
+import { Agent, AgentExecutor, text } from "@brainary/poa-sdk";
 
 const agents = new AgentExecutor();
-const writer = await agents.create_agent({
-  name: "writer",
-  agent_config: { model: { model_id: "gpt-5.6-terra" } },
-});
-const editor = await agents.create_agent({
-  name: "editor",
-  agent_config: { model: { model_id: "gpt-5.6-luna", reasoning_effort: "high" } },
-});
+const writer = Agent.create_agent({ name: "writer", agent_config: { model: "gpt-5.6-terra" } });
+const editor = Agent.create_agent({ name: "editor", agent_config: { profile: "deepseek_pro" } });
 
-const draft = await writer.run("写一段 100 字以内的介绍：PoA 用程序编排多个 AI agent。", undefined, 300_000);
-const final = await editor.run(`把下面这段介绍改得更简洁：\n${draft.result}`, undefined, 300_000);
+const draft = await agents.run_once(writer, "写一段 100 字以内的介绍：PoA 用程序编排多个 AI agent。", { timeout_ms: 300_000 });
+const final = await agents.run_once(editor, `把下面这段介绍改得更简洁：\n${draft.result}`, { timeout_ms: 300_000 });
 text(final.result);
 ```
 
-`create_agent` 的其他配置见 [AgentConfig](05-api-reference/02-agent-config.md)。
+### LLM profile
+
+LLM profile 给一组 provider 和模型起一个名字。agent 在 [AgentConfig](05-api-reference/02-agent-config.md#agentconfig) 中用 `profile` 选用它，就能使用与程序不同的 provider，例如程序用 `vendor`，某个 agent 用 DeepSeek。配置分三步：
+
+1. 在 `config.toml` 中声明 profile 要用的 provider，并按 [配置 provider](#配置-provider) 设置它的 API Key。provider 不必是 `model_provider` 选中的那个：
+
+   ```toml
+   [model_providers.deepseek]
+   name = "DeepSeek"
+   base_url = "https://api.deepseek.com/anthropic/v1"
+   env_key = "DEEPSEEK_API_KEY"
+   wire_api = "anthropic"
+   ```
+
+2. 在 `config.toml` 中用 `[llm_profiles.<name>]` 声明 profile，`<name>` 是 profile 的名称：
+
+   ```toml
+   [llm_profiles.deepseek_pro]
+   model_provider = "deepseek"
+   model = "deepseek-v4-pro"
+   ```
+
+   | 字段 | 说明 |
+   | --- | --- |
+   | `model_provider` | 必填，第 1 步声明的 provider 的 id，即 `[model_providers.<id>]` 中的 `<id>` |
+   | `model` | 必填，该 provider 提供的模型 ID |
+   | `model_reasoning_effort` | 可选，agent 没有设置 reasoning_effort 时使用的推理强度，如 `"high"`；未设置时为 `"none"`，即不额外推理 |
+
+3. 在程序中用 profile 的名称定义 agent：
+
+   ```ts
+   import { Agent, AgentExecutor, text } from "@brainary/poa-sdk";
+
+   const reviewer = Agent.create_agent({ name: "reviewer", agent_config: { profile: "deepseek_pro" } });
+   const result = await new AgentExecutor().run_once(reviewer, "用一句话介绍你自己。", { timeout_ms: 300_000 });
+   text(result.result);
+   ```
+
+配置有误时：
+
+- `model_provider` 不是 `[model_providers]` 中声明的 provider：Brainary 启动时报错退出，例如 ``Error: llm_profiles.deepseek_pro: unknown model_provider `deepseek` ``。
+- 程序用了 `config.toml` 中没有的 profile：[start_session](05-api-reference/03-agent-executor.md#start_sessionagent-options) 和 [run_once](05-api-reference/03-agent-executor.md#run_onceagent-message-message_items-options) 抛出 [MultiAgentError](05-api-reference/01-agent.md#multiagenterror)，code 为 `UNKNOWN_PROFILE`，details.profile 为该名称。
 
 ### 开启多 agent
 
-[AgentExecutor](05-api-reference/03-agent-executor.md) 和 [Agent](05-api-reference/01-agent.md) 需要在 `config.toml` 中开启多 agent：
+[AgentExecutor](05-api-reference/03-agent-executor.md) 和 [AgentSession](05-api-reference/01-agent.md#agentsession) 需要在 `config.toml` 中开启多 agent：
 
 ```toml
 [features]
 multi_agent_v3 = true
 ```
 
-未开启时，程序可以正常运行，但调用 AgentExecutor 或 Agent 的方法会抛出 ReferenceError，例如 `PoA runtime function "agents.start_thread" is not available in this cell`。
+未开启时，程序可以正常运行，[Agent.create_agent](05-api-reference/01-agent.md#agentcreate_agentspec) 和 [attach_session](05-api-reference/03-agent-executor.md#attach_sessionsession_id) 也照常返回，但调用 AgentExecutor 或 AgentSession 的其他方法会抛出 ReferenceError，例如 `PoA runtime function "agents.start_thread" is not available in this cell`。
 
 ### 等待时间
 
-[acquire_agent_result](05-api-reference/03-agent-executor.md#acquire_agent_resultagent_id-timeout_ms) 和 [Agent.run](05-api-reference/01-agent.md#runmessage-message_items-timeout_ms) 等待 agent 的时间，可以在 `[features.multi_agent_v3]` 中调整。这种写法用 `enabled = true` 开启多 agent，代替 `[features]` 中的 `multi_agent_v3 = true`：
+[acquire_agent_result](05-api-reference/03-agent-executor.md#acquire_agent_resultsession_id-timeout_ms)、[run_once](05-api-reference/03-agent-executor.md#run_onceagent-message-message_items-options)、[AgentSession.run](05-api-reference/01-agent.md#runmessage-message_items-timeout_ms) 和 [acquire_result](05-api-reference/01-agent.md#acquire_resulttimeout_ms) 等待 agent 的时间，可以在 `[features.multi_agent_v3]` 中调整。这种写法用 `enabled = true` 开启多 agent，代替 `[features]` 中的 `multi_agent_v3 = true`：
 
 ```toml
 [features.multi_agent_v3]
@@ -142,7 +182,7 @@ max_wait_timeout_ms = 3600000
 network_access = true
 ```
 
-程序派出和创建的 agent 使用与程序相同的沙箱、审批策略和工作目录。
+程序启动的 agent 使用与程序相同的沙箱、审批策略和工作目录。
 
 ### agent 层级和数量
 
@@ -154,10 +194,10 @@ max_concurrent_threads_per_session = 8
 
 | 配置 | 默认值 | 说明 |
 | --- | --- | --- |
-| `max_depth` | `1` | agent 的最大层级。程序派出的 agent 是第 1 层：为 `1` 时它们不能再派出 agent，为 `2` 时每个 agent 可以再派出一层 |
-| `max_concurrent_threads_per_session` | `6` | 同时打开的 agent 数量上限，`spawn_agent` 和 `create_agent` 得到的 agent 都计入。agent 用 [close](05-api-reference/03-agent-executor.md#closeagent_id) 关闭后释放名额 |
+| `max_depth` | `1` | agent 的最大层级。程序启动的 agent 是第 1 层：为 `1` 时它们不能再创建 agent，为 `2` 时每个 agent 可以再创建一层 |
+| `max_concurrent_threads_per_session` | `6` | 同时打开的 agent 数量上限，`start_session` 和 `run_once` 启动的 agent 以及它们创建的子 agent 都计入。agent 用 [close](05-api-reference/03-agent-executor.md#closesession_id) 关闭后释放名额；`run_once` 结束时自动关闭 |
 
-超过上限时，`spawn_agent` 和 `create_agent` 抛出 [MultiAgentError](05-api-reference/01-agent.md#multiagenterror)：层级超过 `max_depth` 时 code 为 `AGENT_DEPTH_LIMIT`，数量达到上限时为 `AGENT_LIMIT_REACHED`。程序派出的 agent 较多时，取得结果后及时关闭，或调高 `max_concurrent_threads_per_session`。
+超过上限时，`start_session` 和 `run_once` 抛出 [MultiAgentError](05-api-reference/01-agent.md#multiagenterror)：层级超过 `max_depth` 时 code 为 `AGENT_DEPTH_LIMIT`，数量达到上限时为 `AGENT_LIMIT_REACHED`。程序启动的 agent 较多时，取得结果后及时关闭会话，或调高 `max_concurrent_threads_per_session`。
 
 ### 命令行参数
 
@@ -181,10 +221,10 @@ brainary poa dist/my-poa.poa -s workspace-write -c agents.max_depth=2
 
 ### 会话记录
 
-程序本身，以及它用 `spawn_agent`、`create_agent` 得到的每个 agent（包括各层子 agent），各自的完整对话默认保存在 `~/.brainary/sessions/`：
+程序本身，以及它用 `start_session`、`run_once` 启动的每个 agent（包括各层子 agent），各自的完整对话默认保存在 `~/.brainary/sessions/`：
 
 - 程序本身：`brainary poa` 加 `--ephemeral`，或用 Python SDK 时在 `thread_start` 中传 `ephemeral=True`，不保存程序本身的会话记录。
-- 派出和创建的 agent：调用 [spawn_agent](05-api-reference/03-agent-executor.md#spawnspec) 时传 `ephemeral: true`，或调用 create_agent 时在 [AgentConfig](05-api-reference/02-agent-config.md#agentconfig) 中设 `ephemeral: true`，不保存这个 agent 的会话记录。不传时照常保存，即使程序本身不保存。
+- 程序启动的 agent：在 [AgentConfig](05-api-reference/02-agent-config.md#agentconfig) 中设 `ephemeral: true`，或在 [start_session](05-api-reference/03-agent-executor.md#startsessionoptions)、[run_once](05-api-reference/03-agent-executor.md#runonceoptions) 的选项中传 `ephemeral: true`（覆盖 AgentConfig 的设置），不保存这个 agent 的会话记录。都不设置时照常保存，即使程序本身不保存。
 
 ## manifest.toml
 
@@ -230,4 +270,4 @@ description = "回显消息"
 | `shell` | 启动命令，在包的根目录执行 |
 | `description` | 可选，server 的说明 |
 
-程序用 [McpExecutor](05-api-reference/05-executors.md#mcpexecutor) 调用这些 server 的工具；程序派出和创建的 agent 用不到它们，agent 需要的 MCP server 在 config.toml 的 `[mcp_servers]` 中声明，见 [agent 的工具](05-api-reference/02-agent-config.md#agent-的工具)。完整的 server 实现和调用方式见 [示例](04-examples.md#随包携带-mcp-工具)，返回结构见 [McpToolResult](05-api-reference/05-executors.md#mcptoolresult)。
+程序用 [McpExecutor](05-api-reference/05-executors.md#mcpexecutor) 调用这些 server 的工具；程序启动的 agent 用不到它们，agent 需要的 MCP server 在 config.toml 的 `[mcp_servers]` 中声明，见 [agent 的工具](05-api-reference/02-agent-config.md#agent-的工具)。完整的 server 实现和调用方式见 [示例](04-examples.md#随包携带-mcp-工具)，返回结构见 [McpToolResult](05-api-reference/05-executors.md#mcptoolresult)。

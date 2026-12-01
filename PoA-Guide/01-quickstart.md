@@ -1,6 +1,6 @@
 # 快速开始
 
-本篇从 PoA 模板创建项目，写一个派出 agent 的程序，打包后运行。
+本篇从 PoA 模板创建项目，写一个启动 agent 的程序，打包后运行。
 
 ## 前置条件
 
@@ -29,7 +29,7 @@ code_mode = true
 multi_agent_v3 = true
 ```
 
-`[features]` 中的 `code_mode = true` 开启代码模式，PoA 程序在代码模式中运行；`multi_agent_v3 = true` 开启多 agent，程序派出 agent 时需要它。
+`[features]` 中的 `code_mode = true` 开启代码模式，PoA 程序在代码模式中运行；`multi_agent_v3 = true` 开启多 agent，程序启动 agent 时需要它。
 
 在运行 Brainary 的终端设置 API Key：
 
@@ -60,21 +60,19 @@ npm install @brainary/poa-sdk
 把 `src/main.ts` 替换为：
 
 ```ts
-import { AgentExecutor, text } from "@brainary/poa-sdk";
+import { Agent, AgentExecutor, text } from "@brainary/poa-sdk";
 
+const helper = Agent.create_agent({ name: "helper" });
 const agents = new AgentExecutor();
 
-// 派出一个 agent，最多等待 5 分钟
-const handle = await agents.spawn_agent({
-  message: "用一句话说明当前目录里有哪些文件。",
-});
-const reply = await agents.acquire_agent_result(handle.agent_id, 300_000);
+// 启动一个 agent 运行一轮，最多等待 5 分钟
+const reply = await agents.run_once(helper, "用一句话说明当前目录里有哪些文件。", { timeout_ms: 300_000 });
 
 text(reply.result);
 ```
 
-- `spawn_agent` 派出一个 agent，立即返回它的句柄。agent 使用配置文件中的默认模型。
-- `acquire_agent_result` 等待 agent 完成，返回它的最终回复。
+- `Agent.create_agent` 定义一个 agent。没有指定模型时，agent 使用配置文件中的默认模型。
+- `run_once` 启动这个 agent，等它完成后返回它的最终回复，并关闭这个 agent。
 - `text` 把内容输出给运行方。
 
 ## 4. 填写 manifest
@@ -89,7 +87,7 @@ version = "0.1.0"
 runtime = "codex-v8"
 poa_api_version = 1
 entry = "main.js"
-description = "派出一个 agent，介绍当前目录"
+description = "启动一个 agent，介绍当前目录"
 ```
 
 `runtime`、`poa_api_version` 和 `entry` 保持模板的默认值，打包时会校验这三项。`entry` 是包内的入口文件，固定为 `main.js`，由 `pnpm package` 从 `src/main.ts` 构建。
