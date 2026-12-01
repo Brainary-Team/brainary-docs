@@ -30,6 +30,7 @@ Agent、AgentResult、AgentStatus、InterruptResult、CloseResult、MessageItem�
 | [IO](05-api-reference/07-io.md) | POA_INPUT、text、image、audio、yield_control、notify、ask |
 | [global](05-api-reference/08-global.md) | exit、Logger |
 | [helper](05-api-reference/09-helper.md) | parse_json_reply、map_limit、shape_of |
+| [PoA](05-api-reference/12-poa.md) | Working Memory 的入口：PoA、Kind、RegisteredPoA，登记声明，载入、读回、恢复和删除整份数据 |
 
 ### Working Memory
 
@@ -73,6 +74,7 @@ Agent、AgentResult、AgentStatus、InterruptResult、CloseResult、MessageItem�
 | AskAnswer、AskResult | [AskResult 类型](05-api-reference/07-io.md#askresult-类型) |
 | Logger、LogLevel | [Logger](05-api-reference/08-global.md#logger) |
 | JsonReply | [helper](05-api-reference/09-helper.md) |
+| PoA、Kind、KindValue、RegisteredPoA | [PoA](05-api-reference/12-poa.md) |
 | BGraph | [BGraph](05-api-reference/10-working-memory/02-bgraph.md) |
 | BTree | [BTree](05-api-reference/10-working-memory/03-btree.md) |
 | BList、BMap | [BList 与 BMap](05-api-reference/10-working-memory/04-blist-bmap.md) |
