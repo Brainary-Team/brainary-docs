@@ -173,7 +173,7 @@ limit 取的是默认序的前 N 项。要“按某个字段排序的前 N 项�
 
 提交点是一个 batch 的结束：batch 里的 N 次写只改影子状态，batch 结束时整份写回一次。不放进 batch 的单发调用各自成一个隐式 batch，所以写一处就写回一次 —— 把本该一个 batch 的写拆成多个单发，就把一次整份提交变成了 N 次，客户端会看到中间状态。
 
-Working Memory 的每次改动（包括 `poa.memory` 的写入）同时报告给运行这个程序的客户端，例如 Brainary 的界面，客户端据此展示运行中的 Working Memory。报告失败不影响提交本身。
+Working Memory 的每次改动（包括 `poa.memory` 的写入）同时报告给连接着宿主的客户端，例如 Brainary 的界面，不限于发起这次运行的那一个；客户端据此展示运行中的 Working Memory。报告失败不影响提交本身。
 
 单发写入在本地被拒绝时不改影子状态，之后可以继续写。不 await 连发的单发写入依次排队提交，其中一次被宿主拒绝时，排在它后面的写入以 INVALID_ARGUMENT 拒绝，details.cause 为 dependent_submission_cancelled。
 

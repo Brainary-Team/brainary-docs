@@ -47358,7 +47358,7 @@
             "description": "Left out for its size; `bytes` is the size of its JSON.",
             "properties": {
               "bytes": {
-                "format": "uint64",
+                "format": "uint",
                 "minimum": 0.0,
                 "type": "integer"
               },
@@ -47490,7 +47490,7 @@
             "description": "Left out for its size; `bytes` is the size of its JSON.",
             "properties": {
               "bytes": {
-                "format": "uint64",
+                "format": "uint",
                 "minimum": 0.0,
                 "type": "integer"
               },

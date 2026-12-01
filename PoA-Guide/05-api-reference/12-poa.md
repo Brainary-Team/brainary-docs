@@ -92,7 +92,7 @@ const poa = new PoA({ agent_id: "incident-review" });
 **异常**：kind 不是 "WM" 或 "LTM" 时抛出 TypeError；其余情况抛出 [WmRequestError](10-working-memory/06-errors.md#wmrequesterror)，按 code 区分：
 
 - INVALID_SCHEMA：schema 不是一份 JSON 对象。
-- SCHEMA_ALREADY_REGISTERED：该 kind 已经登记过声明。
+- SCHEMA_ALREADY_REGISTERED：本次运行已经登记过声明。
 - SCHEMA_TOO_LARGE：声明超过大小上限。
 - KIND_NOT_IMPLEMENTED：kind 为 "LTM"。
 
