@@ -2527,7 +2527,7 @@
     {
       "name": "poa/read",
       "summary": "读取 PoA 运行状态",
-      "description": "按 `api` 读取指定 thread 上 PoA 程序留下的内容，一次一项：`memory.runs` 列出保留了 Working Memory 的运行；`memory.read` 读取某次运行的 Working Memory，带 `snapshotSeq` 时读取那个快照；`memory.schema` 读取它的声明；`report.latest` 读取每个运行、topic 和 key 最新的一条报告。`namespace` 取自 `memory.runs` 的结果或报告的 `key`。服务端只在 thread 加载期间保留报告，`report.latest` 返回的 `threadLoaded` 为 false 时，没有报告不代表程序没有发布过。读不到时以 invalid request 拒绝，`data` 说明原因：`{ type: \"noSuchMemory\" }` 表示这个 thread 没有该 namespace 的 Working Memory，`{ type: \"snapshotNotKept\", snapshotSeq }` 表示该快照未保留。需在 initialize 中开启 capabilities.experimentalApi。",
+      "description": "按 `api` 读取指定 thread 上 PoA 程序留下的内容，一次一项：`memory.runs` 列出保留了 Working Memory 的运行；`memory.read` 读取某次运行的 Working Memory，带 `snapshotSeq` 时读取那个快照；`memory.schema` 读取它的声明；`report.latest` 读取每个运行、topic 和 key 最新的一条报告。`namespace` 取自 `memory.runs` 的结果或报告的 `key`。服务端只在 thread 加载期间保留报告，`report.latest` 返回的 `threadLoaded` 为 false 时，没有报告不代表程序没有发布过。加载期间也有上限：每个 thread 保留最近 100 个运行的报告，全进程合计约 64 MiB，超过时先淘汰最久没有发布报告的 thread，再淘汰发布报告的 thread 的其他运行（从最早的起），最后淘汰这个运行较早的报告，刚发布的那一条总是保留。`memory.runs` 不列出存储无法读取的运行（记录损坏，或由以其他方式保存记录的版本写入），其余运行照常列出。读不到时以 invalid request 拒绝，`data` 说明原因：`{ type: \"noSuchMemory\" }` 表示这个 thread 没有该 namespace 的 Working Memory，`{ type: \"snapshotNotKept\", snapshotSeq }` 表示该快照未保留。需在 initialize 中开启 capabilities.experimentalApi。",
       "paramStructure": "by-name",
       "params": [
         {
@@ -6296,7 +6296,7 @@
     {
       "name": "poa/report/published",
       "summary": "PoA 运行报告",
-      "description": "PoA 程序发布报告时发送给所有开启了 experimentalApi 的连接，不论连接关注哪些 thread。Working Memory 的每次改动产生一条：登记声明时 topic 为 `wm.schema`，`payload.value` 为 `{ schema }`；写入或清空时 topic 为 `wm.data`，`payload.value` 为 `{ op, data, snapshotSeq }`，`op` 取 `write` 或 `delete`，清空时 `data` 为 `null`。`key` 是这次运行的 Working Memory namespace。payload 超过 1 MiB 时以 `{ type: \"omitted\", bytes }` 代替，`wm.data` 用 `poa/read` 的 `memory.read`、`wm.schema` 用 `memory.schema` 读取内容。`reportSeq` 出现间隔说明漏收了通知，用 `poa/read` 的 `report.latest` 补齐；同一次运行的改动按 `snapshotSeq` 判断先后。程序发布失败的报告不补发，也不占序号，展示以 `memory.read` 为准。PoA 程序派出的 thread 没有 `thread/started`，见到未知的 `threadId` 时用 `thread/read` 读取。不展示报告的客户端可以在 initialize 的 `optOutNotificationMethods` 中退订。",
+      "description": "PoA 程序发布报告时发送给所有开启了 experimentalApi 的连接，不论连接关注哪些 thread。Working Memory 每记录一个快照产生一条（清空一份本来没有数据的文档不记录快照，也不产生报告）：登记声明时 topic 为 `wm.schema`，`payload.value` 为 `{ schema }`；写入或清空时 topic 为 `wm.data`，`payload.value` 为 `{ op, data, snapshotSeq }`，`op` 取 `write` 或 `delete`，清空时 `data` 为 `null`。`key` 是这次运行的 Working Memory namespace。payload 超过 1 MiB 时以 `{ type: \"omitted\", bytes }` 代替，`wm.data` 用 `poa/read` 的 `memory.read`、`wm.schema` 用 `memory.schema` 读取内容。`reportSeq` 出现间隔说明漏收了通知，用 `poa/read` 的 `report.latest` 补齐；同一次运行的改动按 `snapshotSeq` 判断先后。程序发布失败的报告不补发，也不占序号，展示以 `memory.read` 为准。报告只来自 thread 当前这次加载：thread 卸载、归档、删除或重新加载之后，上一次加载中仍在收尾的程序发出的报告被拒绝，不发送给任何连接。PoA 程序派出的 thread 没有 `thread/started`，见到未知的 `threadId` 时用 `thread/read` 读取。不展示报告的客户端可以在 initialize 的 `optOutNotificationMethods` 中退订。",
       "paramStructure": "by-name",
       "params": [
         {
@@ -47208,7 +47208,7 @@
       "PoaReadResponse__73480e7__PoaMemoryRunsResponse": {
         "properties": {
           "runs": {
-            "description": "The runs whose working memory the store keeps, oldest first. A thread keeps its latest runs only, and a run that never declared working memory has none, so a run missing here may be either.",
+            "description": "The runs whose working memory the store keeps, oldest first. A thread keeps its latest runs only, a run that never declared working memory has none, and a run whose memory record the store cannot read is left out, so a run missing here may be any of these.",
             "items": {
               "$ref": "#/components/schemas/PoaReadResponse__73480e7__PoaMemoryRun"
             },

@@ -96,7 +96,7 @@ await mem.retry_by_status_code.put(503, 1, "upsert");
 
 ## 作用域与保存
 
-Working Memory 的作用域是一次运行（Run）。程序每运行一次，宿主就分配一个新的 Run，这份 Working Memory 只属于它，其他 Run 读不到也写不了。同一个程序再运行一次，拿到的是一份新的、尚未登记的 Working Memory。程序派出的 agent 不共享它；子 agent 自己运行 PoA 程序时，那次运行有自己的一份。
+Working Memory 的作用域是一次运行（Run）。程序每运行一次，宿主就分配一个新的 Run，这份 Working Memory 只属于它，其他 Run 读不到也写不了。同一个程序再运行一次，拿到的是一份新的、尚未登记的 Working Memory。程序开启的会话里的 agent 不共享它；这些 agent 自己运行 PoA 程序时，那次运行有自己的一份。
 
 一个 Run 对应一个实例。实例是 id 唯一性的作用域，但四类 id 的作用域不是同一个：节点 id 在该实例的全部 graph 与 tree 之间共用一个空间，图节点与树节点因此不能重用同一个 id；边 id 是另一个实例级空间；list 的 item_id 只在该 list 内唯一；map 的 key 只在该 map 内唯一。
 
@@ -173,7 +173,7 @@ limit 取的是默认序的前 N 项。要“按某个字段排序的前 N 项�
 
 提交点是一个 batch 的结束：batch 里的 N 次写只改影子状态，batch 结束时整份写回一次。不放进 batch 的单发调用各自成一个隐式 batch，所以写一处就写回一次 —— 把本该一个 batch 的写拆成多个单发，就把一次整份提交变成了 N 次，客户端会看到中间状态。
 
-Working Memory 的每次改动（包括 `poa.memory` 的写入）同时报告给连接着宿主的客户端，例如 Brainary 的界面，不限于发起这次运行的那一个；客户端据此展示运行中的 Working Memory。报告失败不影响提交本身。
+Working Memory 的每次改动（包括 `poa.memory` 的写入）同时报告给订阅了报告的客户端，例如 Brainary 的图形界面（终端界面不显示报告），不限于发起这次运行的那一个；客户端据此展示运行中的 Working Memory。报告失败不影响提交本身。
 
 单发写入在本地被拒绝时不改影子状态，之后可以继续写。不 await 连发的单发写入依次排队提交，其中一次被宿主拒绝时，排在它后面的写入以 INVALID_ARGUMENT 拒绝，details.cause 为 dependent_submission_cancelled。
 
