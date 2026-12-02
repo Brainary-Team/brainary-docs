@@ -34,7 +34,7 @@ model_provider = "deepseek"
 model = "deepseek-v4-pro"
 
 [features]
-code_mode = true
+code_mode_only = true
 multi_agent_v3 = true
 
 [agents]
@@ -48,8 +48,8 @@ max_concurrent_threads_per_session = 8
 | `model_provider` | 使用的 provider 的 id，即 `[model_providers.<id>]` 中的 `<id>` |
 | `[llm_profiles.<name>]` | agent 可以选用的 provider 和模型，见 [LLM profile](#llm-profile) |
 | `sandbox_mode` | 默认沙箱，见 [沙箱](#沙箱) |
-| `suppress_unstable_features_warning` | 不显示实验功能提示；`code_mode` 和 `multi_agent_v3` 是实验功能 |
-| `[features]` 中的 `code_mode` | 开启代码模式。PoA 程序在代码模式中运行，必须开启；未开启时运行失败，报 `unsupported custom tool call: exec` |
+| `suppress_unstable_features_warning` | 不显示实验功能提示；`code_mode_only` 和 `multi_agent_v3` 是实验功能 |
+| `[features]` 中的 `code_mode_only` | 开启代码模式，并让模型只通过代码模式调用工具，同时开启 `code_mode`。PoA 程序在代码模式中运行；`code_mode_only` 和 `code_mode` 都未开启、模型也不默认使用代码模式时，运行失败，报 `unsupported custom tool call: exec` |
 | `[features]` 中的 `multi_agent_v3` | 开启多 agent，见 [开启多 agent](#开启多-agent) |
 
 ### 配置 provider
@@ -77,7 +77,7 @@ VENDOR_API_KEY=替换为主模型服务的 API Key
 DEEPSEEK_API_KEY=替换为 DeepSeek 的 API Key
 ```
 
-程序使用 `model_provider` 指定的 provider 和 `model` 指定的模型。程序启动的 agent 默认与程序相同；在 [AgentConfig](05-api-reference/02-agent-config.md) 中可以用 `model` 指定该 provider 提供的其他模型，或用 `profile` 选用 [LLM profile](#llm-profile) 中的 provider 和模型：
+程序使用 `model_provider` 指定的 provider 和 `model` 指定的模型。agent 默认与程序相同；在 [AgentConfig](05-api-reference/02-agent-config.md) 中可以用 `model` 指定该 provider 提供的其他模型，或用 `profile` 选用 [LLM profile](#llm-profile) 中的 provider 和模型：
 
 ```ts
 import { Agent, AgentExecutor, text } from "@brainary/poa-sdk";
@@ -182,7 +182,7 @@ max_wait_timeout_ms = 3600000
 network_access = true
 ```
 
-程序启动的 agent 使用与程序相同的沙箱、审批策略和工作目录。
+会话中的 agent 使用与程序相同的沙箱、审批策略和工作目录。
 
 ### agent 层级和数量
 
@@ -194,10 +194,10 @@ max_concurrent_threads_per_session = 8
 
 | 配置 | 默认值 | 说明 |
 | --- | --- | --- |
-| `max_depth` | `1` | agent 的最大层级。程序启动的 agent 是第 1 层：为 `1` 时它们不能再创建 agent，为 `2` 时每个 agent 可以再创建一层 |
-| `max_concurrent_threads_per_session` | `6` | 同时打开的 agent 数量上限，`start_session` 和 `run_once` 启动的 agent 以及它们创建的子 agent 都计入。agent 用 [close](05-api-reference/03-agent-executor.md#closesession_id) 关闭后释放名额；`run_once` 结束时自动关闭 |
+| `max_depth` | `1` | agent 的最大层级。程序开启的会话中的 agent 是第 1 层：为 `1` 时它们不能再创建子 agent，为 `2` 时可以再创建一层 |
+| `max_concurrent_threads_per_session` | `6` | 同时打开的会话数量上限，`start_session` 和 `run_once` 开启的会话以及其中 agent 创建的子 agent 都计入。会话用 [close](05-api-reference/03-agent-executor.md#closesession_id) 关闭后释放名额；`run_once` 取得结果后自动关闭它开启的会话 |
 
-超过上限时，`start_session` 和 `run_once` 抛出 [MultiAgentError](05-api-reference/01-agent.md#multiagenterror)：层级超过 `max_depth` 时 code 为 `AGENT_DEPTH_LIMIT`，数量达到上限时为 `AGENT_LIMIT_REACHED`。程序启动的 agent 较多时，取得结果后及时关闭会话，或调高 `max_concurrent_threads_per_session`。
+超过上限时，`start_session` 和 `run_once` 抛出 [MultiAgentError](05-api-reference/01-agent.md#multiagenterror)：层级超过 `max_depth` 时 code 为 `AGENT_DEPTH_LIMIT`，数量达到上限时为 `AGENT_LIMIT_REACHED`。程序开启的会话较多时，取得结果后及时关闭会话，或调高 `max_concurrent_threads_per_session`。
 
 ### 命令行参数
 
@@ -221,10 +221,10 @@ brainary poa dist/my-poa.poa -s workspace-write -c agents.max_depth=2
 
 ### 会话记录
 
-程序本身，以及它用 `start_session`、`run_once` 启动的每个 agent（包括各层子 agent），各自的完整对话默认保存在 `~/.brainary/sessions/`：
+程序本身，以及它用 `start_session`、`run_once` 开启的每个会话（包括其中 agent 创建的各层子 agent），各自的完整对话默认保存在 `~/.brainary/sessions/`：
 
 - 程序本身：`brainary poa` 加 `--ephemeral`，或用 Python SDK 时在 `thread_start` 中传 `ephemeral=True`，不保存程序本身的会话记录。
-- 程序启动的 agent：在 [AgentConfig](05-api-reference/02-agent-config.md#agentconfig) 中设 `ephemeral: true`，或在 [start_session](05-api-reference/03-agent-executor.md#startsessionoptions)、[run_once](05-api-reference/03-agent-executor.md#runonceoptions) 的选项中传 `ephemeral: true`（覆盖 AgentConfig 的设置），不保存这个 agent 的会话记录。都不设置时照常保存，即使程序本身不保存。
+- 程序开启的会话：在 [AgentConfig](05-api-reference/02-agent-config.md#agentconfig) 中设 `ephemeral: true`，或在 [start_session](05-api-reference/03-agent-executor.md#startsessionoptions)、[run_once](05-api-reference/03-agent-executor.md#runonceoptions) 的选项中传 `ephemeral: true`（覆盖 AgentConfig 的设置），不保存这个会话的记录。都不设置时照常保存，即使程序本身不保存。
 
 ## manifest.toml
 
@@ -270,4 +270,4 @@ description = "回显消息"
 | `shell` | 启动命令，在包的根目录执行 |
 | `description` | 可选，server 的说明 |
 
-程序用 [McpExecutor](05-api-reference/05-executors.md#mcpexecutor) 调用这些 server 的工具；程序启动的 agent 用不到它们，agent 需要的 MCP server 在 config.toml 的 `[mcp_servers]` 中声明，见 [agent 的工具](05-api-reference/02-agent-config.md#agent-的工具)。完整的 server 实现和调用方式见 [示例](04-examples.md#随包携带-mcp-工具)，返回结构见 [McpToolResult](05-api-reference/05-executors.md#mcptoolresult)。
+程序用 [McpExecutor](05-api-reference/05-executors.md#mcpexecutor) 调用这些 server 的工具；会话中的 agent 用不到它们，agent 需要的 MCP server 在 config.toml 的 `[mcp_servers]` 中声明，见 [agent 的工具](05-api-reference/02-agent-config.md#agent-的工具)。完整的 server 实现和调用方式见 [示例](04-examples.md#随包携带-mcp-工具)，返回结构见 [McpToolResult](05-api-reference/05-executors.md#mcptoolresult)。

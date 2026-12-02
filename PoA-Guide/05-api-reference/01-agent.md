@@ -1,7 +1,7 @@
 # Agent 与 AgentSession
 
 - [Agent](#agent)：用 [Agent.create_agent](#agentcreate_agentspec) 定义的 agent，只保存名称和配置，不调用 Brainary。同一个 Agent 可以在模块顶层定义，供多个会话和多次 [run_once](03-agent-executor.md#run_onceagent-message-message_items-options) 同时使用。
-- [AgentSession](#agentsession)：用 [start_session](03-agent-executor.md#start_sessionagent-options) 启动或用 [attach_session](03-agent-executor.md#attach_sessionsession_id) 接管的会话，对应 Brainary 中一个打开的 agent，可以运行多轮，对话在各轮之间保留。
+- [AgentSession](#agentsession)：用 [start_session](03-agent-executor.md#start_sessionagent-options) 开启或用 [attach_session](03-agent-executor.md#attach_sessionsession_id) 接管的会话，即用 Agent 在 Brainary 中打开的一个 agent 实例，可以运行多轮，对话在各轮之间保留。
 
 ## Agent
 
@@ -40,13 +40,13 @@ interface CreateAgentSpec {
 
 | 字段 | 说明 |
 | --- | --- |
-| name | 必填，agent 的名称，决定 agent 的路径 `/root/<name>_<n>`。只能使用小写字母、数字和 `_`，不能为 "root"，最长 64 字节。多个 Agent 可以使用同一个 name |
+| name | 必填，agent 的名称，决定会话的路径 `/root/<name>_<n>`。只能使用小写字母、数字和 `_`，不能为 "root"，最长 64 字节。多个 Agent 可以使用同一个 name |
 | description | agent 的说明，只保存在 Agent 对象上 |
 | agent_config | 模型、推理强度、开发者指令等，见 [AgentConfig](02-agent-config.md)；省略时与当前程序相同 |
 
 ### Agent.create_agent(spec)
 
-**作用**：定义一个 agent，立即返回 Agent，不调用 Brainary。agent 在 [start_session](03-agent-executor.md#start_sessionagent-options) 或 [run_once](03-agent-executor.md#run_onceagent-message-message_items-options) 时才在 Brainary 中启动，模型、profile 和推理强度也在那时检查。
+**作用**：定义一个 agent，立即返回 Agent，不调用 Brainary。调用 [start_session](03-agent-executor.md#start_sessionagent-options) 或 [run_once](03-agent-executor.md#run_onceagent-message-message_items-options) 时才在 Brainary 中开启会话，模型、profile 和推理强度也在那时检查。
 
 **输入类型**：spec: [CreateAgentSpec](#createagentspec)。
 
@@ -73,7 +73,7 @@ const helper = Agent.create_agent({ name: "helper" }); // 与程序使用相同�
 
 ## AgentSession
 
-以下示例中的 session 均按如下方式启动：
+以下示例中的 session 均按如下方式开启：
 
 ~~~js
 import { Agent, AgentExecutor, text } from "@brainary/poa-sdk";
@@ -85,7 +85,7 @@ const session = await agentExecutor.start_session(reviewer);
 
 ### AgentSession 对象
 
-**作用**：一个打开的 agent 的会话。run 只运行一轮，不关闭会话；不再使用时调用 [close](#close)。
+**作用**：一个打开的会话。run 只运行一轮，不关闭会话；不再使用时调用 [close](#close)。
 
 **类型定义**：
 
@@ -98,8 +98,8 @@ class AgentSession {
 
 | 属性 | 说明 |
 | --- | --- |
-| session_id | agent 的 ID，可以传给 [AgentExecutor](03-agent-executor.md) 中按 ID 操作的方法 |
-| agent | 启动会话的 Agent；用 attach_session 接管的会话为 undefined |
+| session_id | 会话的 ID，可以传给 [AgentExecutor](03-agent-executor.md) 中按 ID 操作的方法 |
+| agent | 开启会话所用的 Agent；用 attach_session 接管的会话为 undefined |
 
 **示例**：
 
@@ -117,7 +117,7 @@ text({ id: session.session_id, name: session.agent?.name });
 - message_items?: readonly [MessageItem](04-message-item.md)[]，本轮的消息项。同时传入 message 时，message 作为第一个文本项排在消息项之前。
 - timeout_ms?: number，最长等待时间，单位毫秒，与 [acquire_agent_result](03-agent-executor.md#acquire_agent_resultsession_id-timeout_ms) 相同。
 
-message 和 message_items 至少传入一项。agent 的状态为 pending_init、completed、errored 或 interrupted 时才能运行。
+message 和 message_items 至少传入一项。会话的状态为 pending_init、completed、errored 或 interrupted 时才能运行。
 
 **返回值类型**：Promise<[AgentResult](#agentresult)>。
 
@@ -125,7 +125,7 @@ message 和 message_items 至少传入一项。agent 的状态为 pending_init�
 
 - message 和 message_items 都未传入，或 message 为空白字符串：抛出 TypeError。
 - timeout_ms 不是正整数：抛出 RangeError。
-- agent 的状态为 running、shutdown 或 not_found：抛出 [AgentNotIdleError](#agentnotidleerror)，消息不会发送。
+- 会话的状态为 running、shutdown 或 not_found：抛出 [AgentNotIdleError](#agentnotidleerror)，消息不会发送。
 - 超时：抛出 [AgentResultTimeoutError](#agentresulttimeouterror)。这一轮继续运行，之后用 [acquire_result](#acquire_resulttimeout_ms) 获取结果。
 - Brainary 拒绝本次调用：抛出 [MultiAgentError](#multiagenterror)。
 
@@ -170,12 +170,12 @@ text(result.result);
 - message?: string，追加的文本消息。
 - message_items?: readonly [MessageItem](04-message-item.md)[]，追加的消息项。同时传入 message 时，message 作为第一个文本项排在消息项之前。
 - immediately?: boolean，默认为 false：
-  - false：正在运行的一轮会读到这条消息；agent 空闲时，消息留到下一轮。
+  - false：正在运行的一轮会读到这条消息；会话空闲时，消息留到下一轮。
   - true：打断正在运行的一轮，立即开始新的一轮处理这条消息，用 acquire_result 获取这一轮的结果。
 
 message 和 message_items 至少传入一项。
 
-**返回值类型**：Promise<[AppendMessageResult](03-agent-executor.md#appendmessageresult)>，agent_name 为会话的 Agent 的 name；用 attach_session 接管的会话为 agent 的路径。
+**返回值类型**：Promise<[AppendMessageResult](03-agent-executor.md#appendmessageresult)>，agent_name 为开启会话所用的 Agent 的 name；用 attach_session 接管的会话为会话的路径。
 
 **异常**：
 
@@ -209,7 +209,7 @@ text({ interrupted: stopped.interrupted, status: stopped.agent_status });
 
 ### close()
 
-**作用**：关闭会话的 agent。只关闭这一个 agent，它自己创建的子 agent 不会一起关闭。关闭后 status() 返回 "not_found"，并释放 [max_concurrent_threads_per_session](../02-configuration.md#agent-层级和数量) 的名额。会话的 Agent 不受影响，可以再启动新的会话。
+**作用**：关闭会话。只关闭这一个会话，其中 agent 创建的子 agent 不会一起关闭。关闭后 status() 返回 "not_found"，并释放 [max_concurrent_threads_per_session](../02-configuration.md#agent-层级和数量) 的名额。开启会话所用的 Agent 不受影响，可以再开启新的会话。
 
 **输入类型**：无。
 
@@ -259,8 +259,8 @@ interface AgentResult {
 
 | 字段 | 说明 |
 | --- | --- |
-| session_id | agent 的 ID |
-| turn_id | 这一轮的 ID，每一轮各不相同；agent 不存在或已关闭时为 null |
+| session_id | 会话的 ID |
+| turn_id | 这一轮的 ID，每一轮各不相同；会话不存在或已关闭时为 null |
 | result | agent_status 为 completed 时为 agent 的最终回复；agent 没有回复或为其他状态时为 null |
 | error | agent_status 为 errored 时为错误信息；其他状态为 null |
 | truncated | result 或 error 是否被截断。超过约 900 token 的文本只保留开头和结尾，中间删去的部分换成 `…N tokens truncated…` 这样的标记 |
@@ -286,14 +286,14 @@ if (result.agent_status === "completed") {
 
 ### AgentNotIdleError
 
-**作用**：run 发现 agent 正在运行（running）或已关闭（shutdown、not_found）时抛出。
+**作用**：run 发现会话正在运行（running）或已关闭（shutdown、not_found）时抛出。
 
 **类型定义**：
 
 ~~~ts
 class AgentNotIdleError extends Error {
   readonly session_id: number;
-  readonly agent_status: AgentStatus;  // 抛出时 agent 的状态
+  readonly agent_status: AgentStatus;  // 抛出时会话的状态
 }
 ~~~
 
@@ -325,7 +325,7 @@ try {
 
 ### MultiAgentError
 
-**作用**：Brainary 拒绝 AgentSession 或 AgentExecutor 的一次调用时抛出，例如参数不合法、agent 已关闭、agent 数量达到上限。按 code 判断原因，details 是该原因附带的信息。
+**作用**：Brainary 拒绝 AgentSession 或 AgentExecutor 的一次调用时抛出，例如参数不合法、会话已关闭、打开的会话数达到上限。按 code 判断原因，details 是该原因附带的信息。
 
 **类型定义**：
 
@@ -342,16 +342,16 @@ class MultiAgentError extends Error {
 | UNKNOWN_MODEL | {} | model 不是当前 provider 提供的模型 |
 | UNKNOWN_PROFILE | { profile: string } | config.toml 中没有这个 [LLM profile](../02-configuration.md#llm-profile) |
 | UNSUPPORTED_REASONING_EFFORT | { supported: string[] } | 模型不支持该推理强度，supported 为支持的取值 |
-| AGENT_LIMIT_REACHED | { max_threads: number } | 打开的 agent 数已达到 [max_concurrent_threads_per_session](../02-configuration.md#agent-层级和数量) |
-| AGENT_DEPTH_LIMIT | { max_depth: number } | 新 agent 的层级超过 [max_depth](../02-configuration.md#agent-层级和数量) |
-| AGENT_PATH_CONFLICT | { path: string } | 新 agent 的路径已被打开的 agent 占用 |
-| AGENT_NICKNAME_CONFLICT | { nickname: string } | 打开的 agent 中已有同名 nickname |
+| AGENT_LIMIT_REACHED | { max_threads: number } | 打开的会话数（含子 agent）已达到 [max_concurrent_threads_per_session](../02-configuration.md#agent-层级和数量) |
+| AGENT_DEPTH_LIMIT | { max_depth: number } | 新会话的层级超过 [max_depth](../02-configuration.md#agent-层级和数量) |
+| AGENT_PATH_CONFLICT | { path: string } | 新会话的路径已被打开的会话占用 |
+| AGENT_NICKNAME_CONFLICT | { nickname: string } | 打开的会话中已有同名 nickname |
 | AGENT_NICKNAMES_EXHAUSTED | {} | 未传入 nickname，且可分配的昵称已用完 |
 | SELF_TARGET | {} | 操作的是调用方自己 |
-| THREAD_NOT_FOUND | {} | agent 不存在或已关闭 |
-| THREAD_UNAVAILABLE | {} | agent 正在关闭 |
+| THREAD_NOT_FOUND | {} | 会话不存在或已关闭 |
+| THREAD_UNAVAILABLE | {} | 会话正在关闭 |
 | RESULT_CAPACITY | { max_results: number } | 程序还没有读取的 agent 结果已有 max_results 个（默认 128），不能再开始新的一轮；用 acquire_result 或 acquire_agent_result 读取结果后再试 |
-| PERSISTENCE_FAILED | {} | 关闭前保存会话记录失败，agent 仍处于打开状态 |
+| PERSISTENCE_FAILED | {} | 关闭前保存会话记录失败，会话仍处于打开状态 |
 | UNAVAILABLE | {} | Brainary 暂时无法处理，通常是会话正在结束 |
 | BUSY | {} | 程序正在等待提问的回答，暂时不能发起调用 |
 | CANCELLED | {} | 调用被取消，通常是程序正在结束 |
