@@ -10,20 +10,20 @@
 | `@brainary/poa-sdk/helper` | parse_json_reply、map_limit、shape_of |
 | `@brainary/poa-sdk/executor` | AgentExecutor、FileExecutor、TerminalExecutor、McpExecutor、BrainaryTool、ShellCommandError 及其类型 |
 
-Agent、AgentResult、AgentStatus、InterruptResult、CloseResult、MessageItem、TextElement、AgentConfig、ModelSpec、AgentNotIdleError、AgentResultTimeoutError、MultiAgentError 及其类型只从根入口导出。定时器、计时和随机数等标准 Web API 由运行时直接提供，见 [运行环境](07-runtime.md)。
+Agent、AgentSession、AgentResult、AgentStatus、InterruptResult、CloseResult、MessageItem、TextElement、AgentConfig、AgentNotIdleError、AgentResultTimeoutError、MultiAgentError 及其类型只从根入口导出。定时器、计时和随机数等标准 Web API 由运行时直接提供，见 [运行环境](07-runtime.md)。
 
 调用约定：
 
-- 方法按位置传参。跳过中间的可选参数时传 `undefined`，例如 `agent.run("检查 README", undefined, 120_000)`。
-- create_agent 和 spawn_agent 接收一个对象参数。
+- 方法按位置传参。跳过中间的可选参数时传 `undefined`，例如 `session.run("检查 README", undefined, 120_000)`。
+- Agent.create_agent 接收一个对象参数；start_session 和 run_once 的最后一个参数是选项对象。
 
 ## 文件索引
 
 | 文件 | 内容 |
 | --- | --- |
-| [Agent](05-api-reference/01-agent.md) | run、append_message、interrupt、close、status，AgentResult 和错误类型（含 MultiAgentError） |
-| [AgentConfig](05-api-reference/02-agent-config.md) | agent 的工具、ModelSpec 和 AgentConfig |
-| [AgentExecutor](05-api-reference/03-agent-executor.md) | create_agent、spawn_agent、acquire_agent_result、get_status、append_message、interrupt 和 close，以及 AgentStatus、Handle、SpawnSpec、CreateAgentSpec、InterruptResult 和 CloseResult |
+| [Agent 与 AgentSession](05-api-reference/01-agent.md) | Agent.create_agent 和 CreateAgentSpec；AgentSession 的 run、acquire_result、append_message、interrupt、close、status；AgentResult 和错误类型（含 MultiAgentError） |
+| [AgentConfig](05-api-reference/02-agent-config.md) | agent 的工具和 AgentConfig |
+| [AgentExecutor](05-api-reference/03-agent-executor.md) | start_session、attach_session、run_once、acquire_agent_result、get_status、append_message、interrupt 和 close，以及 AgentStatus、StartSessionOptions、RunOnceOptions、Handle、AppendMessageResult、InterruptResult 和 CloseResult |
 | [MessageItem](05-api-reference/04-message-item.md) | ImageDetail、TextElement，以及文本、图片、音频、skill 和 mention 消息项 |
 | [Executor](05-api-reference/05-executors.md) | FileExecutor、TerminalExecutor、McpExecutor、ShellCommandError、McpToolResult 和 tools |
 | [BrainaryTool](05-api-reference/06-brainary-tool.md) | 宿主工具枚举 |
@@ -54,13 +54,14 @@ Agent、AgentResult、AgentStatus、InterruptResult、CloseResult、MessageItem�
 
 | 类型或对象 | 对应文档 |
 | --- | --- |
-| Agent | [Agent](05-api-reference/01-agent.md) |
+| Agent、CreateAgentSpec | [Agent](05-api-reference/01-agent.md#agent) |
+| AgentSession | [AgentSession](05-api-reference/01-agent.md#agentsession) |
 | AgentResult | [AgentResult](05-api-reference/01-agent.md#agentresult) |
 | AgentNotIdleError、AgentResultTimeoutError、MultiAgentError、MultiAgentErrorCode、MultiAgentErrorDetailsMap、InvalidArgumentDetails | [Agent 错误类型](05-api-reference/01-agent.md#错误) |
-| ModelSpec、AgentConfig | [AgentConfig](05-api-reference/02-agent-config.md) |
-| AgentExecutor、CreateAgentSpec、InterruptResult、CloseResult | [AgentExecutor](05-api-reference/03-agent-executor.md) |
+| AgentConfig | [AgentConfig](05-api-reference/02-agent-config.md#agentconfig) |
+| AgentExecutor、StartSessionOptions、RunOnceOptions、InterruptResult、CloseResult | [AgentExecutor](05-api-reference/03-agent-executor.md) |
 | AgentStatus | [AgentStatus](05-api-reference/03-agent-executor.md#agentstatus) |
-| Handle、SpawnSpec | [Handle](05-api-reference/03-agent-executor.md#handle)、[SpawnSpec](05-api-reference/03-agent-executor.md#spawnspec) |
+| Handle、AppendMessageResult | [Handle](05-api-reference/03-agent-executor.md#handle)、[AppendMessageResult](05-api-reference/03-agent-executor.md#appendmessageresult) |
 | ImageDetail、TextElement、MessageItem | [MessageItem](05-api-reference/04-message-item.md) |
 | Executor | [Executor](05-api-reference/05-executors.md#executor) |
 | FileExecutor、ViewImageResult | [FileExecutor](05-api-reference/05-executors.md#fileexecutor) |

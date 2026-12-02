@@ -1,6 +1,6 @@
 # MessageItem
 
-MessageItem 是发给 agent 的一个消息项，用于 [Agent.run](01-agent.md#runmessage-message_items-timeout_ms)、[append_message](03-agent-executor.md#append_messageagent_id-message-message_items-immediately) 和 [SpawnSpec](03-agent-executor.md#spawnspec) 的 message_items。多个消息项按数组顺序发送。
+MessageItem 是发给 agent 的一个消息项，用于 [AgentSession.run](01-agent.md#runmessage-message_items-timeout_ms)、[run_once](03-agent-executor.md#run_onceagent-message-message_items-options)、[append_message](03-agent-executor.md#append_messagesession_id-message-message_items-immediately) 和 [StartSessionOptions](03-agent-executor.md#startsessionoptions) 的 message_items。多个消息项按数组顺序发送。
 
 ### ImageDetail
 
@@ -64,15 +64,13 @@ type MessageItem =
 **示例**：
 
 ~~~js
-import { AgentExecutor } from "@brainary/poa-sdk";
+import { Agent, AgentExecutor } from "@brainary/poa-sdk";
 
-const handle = await new AgentExecutor().spawn_agent({
-  message_items: [
-    { type: "text", text: "按 code-review skill 检查截图和录音中提到的问题" },
-    { type: "image", image_url: "data:image/png;base64,iVBORw0KGgo...", detail: "original" },
-    { type: "audio", audio_url: "data:audio/wav;base64,UklGRiQ..." },
-    { type: "skill", name: "code-review", path: "/workspace/skills/code-review/SKILL.md" },
-  ],
-  nickname: "reviewer",
-});
+const reviewer = Agent.create_agent({ name: "reviewer" });
+const result = await new AgentExecutor().run_once(reviewer, undefined, [
+  { type: "text", text: "按 code-review skill 检查截图和录音中提到的问题" },
+  { type: "image", image_url: "data:image/png;base64,iVBORw0KGgo...", detail: "original" },
+  { type: "audio", audio_url: "data:audio/wav;base64,UklGRiQ..." },
+  { type: "skill", name: "code-review", path: "/workspace/skills/code-review/SKILL.md" },
+], { timeout_ms: 300_000 });
 ~~~
