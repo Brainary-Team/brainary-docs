@@ -4,7 +4,7 @@
 
 ## 代码审查
 
-调用方传入要审查的文件和审查重点。程序用 `start_session` 启动一个审查 agent，逐个文件审查，再让它在同一段对话里挑出最需要先修的问题。
+调用方传入要审查的文件和审查重点。程序用 `start_session` 为审查 agent 开启一个会话，逐个文件审查，再在同一个会话里挑出最需要先修的问题。
 
 ```text
 code-review/
@@ -60,7 +60,7 @@ const reviewer = Agent.create_agent({
 // 2. 读取输入，没传 focus 时使用默认值
 const { files, focus = "错误处理" } = POA_INPUT as unknown as InputParams;
 
-// 3. 启动会话，逐个文件审查，每次审查都在同一段对话中进行
+// 3. 开启会话，逐个文件审查，每次审查都在同一段对话中进行
 const session = await new AgentExecutor().start_session(reviewer);
 for (const file of files) {
   const review = await session.run(`审查 ${file}，重点关注${focus}。用不超过三条要点列出问题。`, undefined, 600_000);
@@ -88,7 +88,7 @@ package = PoaPackage.load("dist/my-poa.poa")
 with Brainary(config=BrainaryConfig(brainary_bin="/path/to/brainary")) as brainary:
     thread = brainary.thread_start(
         cwd="/path/to/repo",
-        config={"features": {"code_mode": {"enabled": True}, "multi_agent_v3": True}},
+        config={"features": {"code_mode_only": True, "multi_agent_v3": True}},
     )
     result = Poa(thread, package).run(input={"files": ["src/auth.ts", "src/db.ts"], "focus": "错误处理"})
     print(result)

@@ -70,7 +70,7 @@ package = PoaPackage.load("dist/my-poa.poa")
 with Brainary(config=BrainaryConfig(brainary_bin="/path/to/brainary")) as brainary:
     thread = brainary.thread_start(
         cwd="/path/to/workspace",
-        config={"features": {"code_mode": {"enabled": True}}},
+        config={"features": {"code_mode_only": True}},
     )
     result = Poa(thread, package).run(input={"root": "src", "concurrency": 5})
     print(result)
@@ -183,4 +183,4 @@ if (result.status === "answered") {
 }
 ```
 
-在 TUI 前台运行时，用户可以回答问题，程序启动的 agent 也可以向用户提问。CLI 和 TUI 后台运行时，`ask()` 立即返回 `{ status: "unavailable" }`，程序应准备默认值。问题和答案的完整结构见 [ask](05-api-reference/07-io.md#askrequest)。
+在 TUI 前台运行时，用户可以回答问题，会话中的 agent 也可以向用户提问。CLI 和 TUI 后台运行时，`ask()` 立即返回 `{ status: "unavailable" }`，程序应准备默认值。问题和答案的完整结构见 [ask](05-api-reference/07-io.md#askrequest)。
