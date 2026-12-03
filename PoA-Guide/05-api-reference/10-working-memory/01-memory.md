@@ -100,7 +100,7 @@ Working Memory 的作用域是一次运行（Run）。程序每运行一次，�
 
 一个 Run 对应一个实例。实例是 id 唯一性的作用域，但四类 id 的作用域不是同一个：节点 id 在该实例的全部 graph 与 tree 之间共用一个空间，图节点与树节点因此不能重用同一个 id；边 id 是另一个实例级空间；list 的 item_id 只在该 list 内唯一；map 的 key 只在该 map 内唯一。
 
-Working Memory 默认保存在 Brainary 主目录（`~/.brainary/`）下，turn 结束和进程退出都不影响它。用 `--ephemeral` 运行、不保存会话记录时，Working Memory 也只在进程内存里，运行结束即丢弃。
+Working Memory 默认保存在 Brainary 主目录（`~/.brainary/`）下，turn 结束和进程退出都不影响它。运行所在的会话不保存记录时，Working Memory 也只在进程内存里，运行结束即丢弃：程序本身用 `--ephemeral` 运行是这样，程序开启的会话设了 `ephemeral: true`、其中的 agent 运行 PoA 程序也是这样。是否保存只看运行所在的会话自己的设置，与开启它的程序无关，见[会话记录](../../02-configuration.md#会话记录)。
 
 登记、写入和删除都记录一个快照，编号 snapshot_seq 依次递增；删除一份本来没有数据的文档不记录。每份文档只保留最近的若干个快照，最新的一个总是保留；每个线程只保留最近若干个 Run 的 Working Memory，Run 登记声明时删除更早的。保留数量见[配置文件](../../02-configuration.md#记忆上限)。
 

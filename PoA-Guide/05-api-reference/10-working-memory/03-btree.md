@@ -206,7 +206,7 @@ set_parent 的 expected_parent_id 传 null 表示被移动的节点当前是根�
 
 expected_parent_id 比的是父指针，不是版本。它核对该节点当下的父节点是否与调用方的预期一致，不符时返回 STRUCTURE_CONFLICT，details 的 reason 取 tree_parent_mismatch，并返回实际父节点；调用方不能仅凭本参数推定并发安全。父指针比对先于空操作判定：比对相符之后，若 new_parent_id 也等于实际当前父（两者同为 null 也算相等），才按 INVALID_ARGUMENT 拒绝。这个顺序是有意的：做成两个参数相同即拒的静态校验，会掩盖本该报的父节点不符。
 
-被移动的节点是根时，按固定顺序先报单根那一条，不报成环。归属按调用之前的状态与写入之后的状态的并集判定，只要该 id 在其中任一侧出现过且属于另一棵树或某个图，就返回 INVALID_STRUCTURE。该 id 在两侧都不存在时才落到引用完整性。
+被移动的节点是根时，把它挂到自己名下按单根约束拒绝，details 的 reason 为 tree_no_root；挂到它的任何后代下按成环拒绝，reason 为 tree_cycle。归属按调用之前的状态与写入之后的状态的并集判定，只要 new_parent_id 在其中任一侧出现过且属于另一棵树或某个图，就返回 INVALID_STRUCTURE。new_parent_id 在两侧都不存在时才落到引用完整性。
 
 ## 删除
 
@@ -246,7 +246,7 @@ child_id 是一条反向关系谓词，不是字段过滤，返回的那个父�
 
 ## 不提供的能力
 
-本页方法不接受 mode，传入时返回 INVALID_ARGUMENT。
+本页方法不接受 mode，query 与 children 的选项带 mode 时抛 [WmUsageError](06-errors.md#wmusageerror)，不带错误码。
 
 当前不提供路径查询、重排、子树删除、根列举、叶列举和移动节点，也没有 neighbors，那是 [BGraph](02-bgraph.md) 专属。祖先链、深度、叶集、子树节点集和子树高度可由调用方从一次不带 filter 的 query 结果计算，SDK 不为它们提供单独的方法。
 

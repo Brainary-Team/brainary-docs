@@ -40,7 +40,7 @@ interface WmUsageError extends WmError {
 }
 ~~~
 
-它的 code 为 undefined，这是与 WmRequestError 的区分点。下面这些都抛这个类：访问句柄上未声明的字段；使用已被替换的句柄；在写入被停用之后继续写（见[提交点](01-memory.md#提交点)）；选项、补丁或 filter 不是对象，枚举参数取值不在范围内，list 与 map 的查询选项带未知字段；需要 BNode 或 BEdge 的位置传了普通对象；超出安全整数范围的 BigInt 值或 map 的数值 key。其余本地拒绝带码，走 WmRequestError，超出安全整数范围的 number 值取 INVALID_STRUCTURE。
+它的 code 为 undefined，这是与 WmRequestError 的区分点。下面这些都抛这个类：访问句柄上未声明的字段；使用已被替换的句柄；在写入被停用之后继续写（见[提交点](01-memory.md#提交点)）；选项、补丁或 filter 不是对象，枚举参数取值不在范围内，list、map 与 tree 的查询选项带未知字段；需要 BNode 或 BEdge 的位置传了普通对象；超出安全整数范围的 BigInt 值或 map 的数值 key。其余本地拒绝带码，走 WmRequestError，超出安全整数范围的 number 值取 INVALID_STRUCTURE。
 
 **示例**：
 
@@ -160,8 +160,8 @@ try {
 
 输入与状态断言一类判的是调用内容和它对状态的假设。集合方法的这类拒绝由 SDK 在调用当场同步抛出；load_data、restore_data 与 read_data 的 INVALID_STRUCTURE 以 Promise 拒绝交付：
 
-- INVALID_ARGUMENT：有三个来源。SDK 本地那一层管集合方法的用法：字段缺失、类型不符、参数组合非法、类别未在所选集合声明、节点 id 与边 id 与 list 的 item_id 超过 256 个 UTF-8 字节、limit 取 0 或负数或非整数或超过 10000。它带字段级定位路径，根是本地方法的参数根。宿主那一层表示参数不符合接口的输入形状，没有字段级定位；memory 接口解不出参数时，details 的 problem 为 invalid_arguments，带 category、line 与 column。这两层都是确定性失败。第三个来源与参数无关：排队的提交因前一次提交被拒而取消，details.cause 为 dependent_submission_cancelled，见[提交点](01-memory.md#提交点)。
-- INVALID_STRUCTURE：集合不存在、集合种类与操作不符，写入目标、边端点、树父节点或邻接起点属于另一集合，以及 list 的 value 不符声明的 item_type、map 的 key 或 value 不符声明的类型。载入的数据与声明不符也取这个码。item_id 不在这一类里：它不由 item_type 约束，它的类型错判给 INVALID_ARGUMENT。
+- INVALID_ARGUMENT：有三个来源。SDK 本地那一层管集合方法的用法：字段缺失、类型不符、参数组合非法、节点 id 与边 id 与 list 的 item_id 超过 256 个 UTF-8 字节、limit 取 0 或负数或非整数或超过 10000。它带字段级定位路径，根是本地方法的参数根。宿主那一层表示参数不符合接口的输入形状，没有字段级定位；memory 接口解不出参数时，details 的 problem 为 invalid_arguments，带 category、line 与 column。这两层都是确定性失败。第三个来源与参数无关：排队的提交因前一次提交被拒而取消，details.cause 为 dependent_submission_cancelled，见[提交点](01-memory.md#提交点)。
+- INVALID_STRUCTURE：集合不存在、集合种类与操作不符，节点或边的类别未在所选集合声明，树父节点属于另一集合，以及 list 的 value 不符声明的 item_type、map 的 key 或 value 不符声明的类型。载入的数据与声明不符也取这个码。item_id 不在这一类里：它不由 item_type 约束，它的类型错判给 INVALID_ARGUMENT。
 - STRUCTURE_CONFLICT：断言“目标不存在”而它实际存在，按调用时的状态求值，包括元素或条目的 id 已存在、put 以 create 模式遇到已存在的 key。set_parent 的期望父节点与实际当前父不符也取这个码，details 的 reason 为 tree_parent_mismatch，并返回实际父节点。反方向的那一支不在这里：put 以 replace 模式遇到不存在的 key 属于“目标不存在”，取 NOT_FOUND。
 - CONSTRAINT_VIOLATION：图、树或 schema 约束在本次写入之后不满足。
 
@@ -185,7 +185,7 @@ try {
 - UNAVAILABLE：没有可以承载这次调用的通道，例如连接或程序已经不在。
 - INTERNAL_ERROR：未归类的内部失败，例如宿主无法编码自己的输出、保存的文档无法读取。SDK 在成功返回的形状坏了时也取它，并在 details.cause 里标出。
 
-类别定位用集合名和类别名共同完成。类别未在所选集合声明返回 INVALID_ARGUMENT，其他集合存在同名类别也不回退。普通查询的 filter 只在所选集合内筛选，未命中仍返回合法空结果，不改报集合归属错误。
+类别定位用集合名和类别名共同完成。类别未在所选集合声明返回 INVALID_STRUCTURE，其他集合存在同名类别也不回退。写入、删除与 set_parent 的目标节点或边只在所选集合内查找，属于另一集合时按目标不存在返回 NOT_FOUND；边的端点只在所选 graph 内查找，属于另一集合时按端点不存在返回 CONSTRAINT_VIOLATION；邻接查询的起点不在所选 graph 内时返回空结果。普通查询的 filter 只在所选集合内筛选，未命中仍返回合法空结果，不改报集合归属错误。
 
 ## 结果未知时的处理
 

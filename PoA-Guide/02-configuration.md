@@ -278,7 +278,7 @@ brainary poa dist/my-poa.poa -s workspace-write -c agents.max_depth=2
 程序本身，以及它用 `start_session`、`run_once` 开启的每个会话（包括其中 agent 创建的各层子 agent），各自的完整对话默认保存在 `~/.brainary/sessions/`：
 
 - 程序本身：`brainary poa` 加 `--ephemeral`，或用 Python SDK 时在 `thread_start` 中传 `ephemeral=True`，不保存程序本身的会话记录，Working Memory 也只在内存中。
-- 程序开启的会话：在 [AgentConfig](05-api-reference/02-agent-config.md#agentconfig) 中设 `ephemeral: true`，或在 [start_session](05-api-reference/03-agent-executor.md#startsessionoptions)、[run_once](05-api-reference/03-agent-executor.md#runonceoptions) 的选项中传 `ephemeral: true`（覆盖 AgentConfig 的设置），不保存这个会话的记录。都不设置时照常保存，即使程序本身不保存。
+- 程序开启的会话：在 [AgentConfig](05-api-reference/02-agent-config.md#agentconfig) 中设 `ephemeral: true`，或在 [start_session](05-api-reference/03-agent-executor.md#startsessionoptions)、[run_once](05-api-reference/03-agent-executor.md#runonceoptions) 的选项中传 `ephemeral: true`（覆盖 AgentConfig 的设置），不保存这个会话的记录，其中的 agent 运行 PoA 程序时 Working Memory 也只在内存中。都不设置时照常保存，Working Memory 也照常保存，即使程序本身不保存。
 
 程序所在的 Brainary 会话恢复（resume）后，保存了记录、之前没有关闭的会话随之恢复，处于卸载状态，并分配新的 session_id；用 [list_sessions](05-api-reference/03-agent-executor.md#list_sessionsoptions) 查找，用 [attach_session](05-api-reference/03-agent-executor.md#attach_sessionsession_id) 接管。
 
