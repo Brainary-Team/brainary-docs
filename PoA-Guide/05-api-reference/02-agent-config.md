@@ -48,7 +48,7 @@ type AgentConfig = {
 | profile | config.toml 中 `[llm_profiles.<name>]` 的 name，agent 使用这个 profile 的 provider 和模型，见 [LLM profile](../02-configuration.md#llm-profile)；没有这个 profile 时抛出 MultiAgentError（UNKNOWN_PROFILE） |
 | reasoning_effort | 推理强度，如 "low"、"medium"、"high"，须为 agent 的模型支持的取值，否则抛出 MultiAgentError（UNSUPPORTED_REASONING_EFFORT） |
 | developer_instructions | agent 的开发者指令，代替当前程序的开发者指令；省略时与当前程序相同 |
-| ephemeral | 为 true 时不保存用这个 Agent 开启的会话的记录；默认为 false，即使程序本身不保存会话记录，这些会话也会保存，见 [会话记录](../02-configuration.md#会话记录)。start_session 和 run_once 的 ephemeral 选项可以覆盖这里的设置 |
+| ephemeral | 为 true 时不保存用这个 Agent 开启的会话的记录，这些会话不能卸载，名额不足时直接关闭；默认为 false，即使程序本身不保存会话记录，这些会话也会保存，见 [会话记录](../02-configuration.md#会话记录)。start_session 和 run_once 的 ephemeral 选项可以覆盖这里的设置 |
 
 model 和 profile 最多设置一个，同时设置时 [Agent.create_agent](01-agent.md#agentcreate_agentspec) 抛出 TypeError。两者决定 agent 的模型和省略 reasoning_effort 时的推理强度：
 

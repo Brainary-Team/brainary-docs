@@ -4,7 +4,7 @@ PoA 用到两个配置文件：
 
 | 文件 | 作用 |
 | --- | --- |
-| `~/.brainary/config.toml` | Brainary 的运行配置：模型、LLM profile、沙箱、多 agent 开关、agent 层级和数量，对本机运行的所有 PoA 生效 |
+| `~/.brainary/config.toml` | Brainary 的运行配置：模型、LLM profile、token 价格、沙箱、多 agent 开关、agent 层级和数量，对本机运行的所有 PoA 生效 |
 | `manifest.toml` | 包的配置：名称、入口、随包携带的 MCP server，随包分发 |
 
 ## config.toml
@@ -47,6 +47,7 @@ max_concurrent_threads_per_session = 8
 | `model` | 默认模型 ID |
 | `model_provider` | 使用的 provider 的 id，即 `[model_providers.<id>]` 中的 `<id>` |
 | `[llm_profiles.<name>]` | agent 可以选用的 provider 和模型，见 [LLM profile](#llm-profile) |
+| `input_cost_per_1m_tokens` 等 | token 价格，用于估算费用，见 [token 价格](#token-价格)；不设置时不估算 |
 | `sandbox_mode` | 默认沙箱，见 [沙箱](#沙箱) |
 | `suppress_unstable_features_warning` | 不显示实验功能提示；`code_mode_only` 和 `multi_agent_v3` 是实验功能 |
 | `[features]` 中的 `code_mode_only` | 开启代码模式，并让模型只通过代码模式调用工具，同时开启 `code_mode`。PoA 程序在代码模式中运行；`code_mode_only` 和 `code_mode` 都未开启、模型也不默认使用代码模式时，运行失败，报 `unsupported custom tool call: exec` |
@@ -134,6 +135,33 @@ LLM profile 给一组 provider 和模型起一个名字。agent 在 [AgentConfig
 - `model_provider` 不是 `[model_providers]` 中声明的 provider：Brainary 启动时报错退出，例如 ``Error: llm_profiles.deepseek_pro: unknown model_provider `deepseek` ``。
 - 程序用了 `config.toml` 中没有的 profile：[start_session](05-api-reference/03-agent-executor.md#start_sessionagent-options) 和 [run_once](05-api-reference/03-agent-executor.md#run_onceagent-message-message_items-options) 抛出 [MultiAgentError](05-api-reference/01-agent.md#multiagenterror)，code 为 `UNKNOWN_PROFILE`，details.profile 为该名称。
 
+### token 价格
+
+设置 token 价格后，[get_usage](05-api-reference/08-global.md#get_usagetarget) 返回 token 用量的同时按价格估算费用。价格可以写在 `config.toml` 顶层（须在第一个 `[...]` 表之前），也可以写在 `[llm_profiles.<name>]` 中：
+
+```toml
+input_cost_per_1m_tokens = 1.25
+cached_input_cost_per_1m_tokens = 0.125
+output_cost_per_1m_tokens = 10.0
+
+[llm_profiles.deepseek_pro]
+model_provider = "deepseek"
+model = "deepseek-v4-pro"
+input_cost_per_1m_tokens = 0.5
+output_cost_per_1m_tokens = 2.0
+```
+
+| 配置 | 说明 |
+| --- | --- |
+| `input_cost_per_1m_tokens` | 每百万输入 token 的价格，单位美元 |
+| `cached_input_cost_per_1m_tokens` | 每百万命中缓存的输入 token 的价格；未设置时同 `input_cost_per_1m_tokens` |
+| `cache_write_input_cost_per_1m_tokens` | 每百万写入缓存的输入 token 的价格；未设置时同 `input_cost_per_1m_tokens` |
+| `output_cost_per_1m_tokens` | 每百万输出 token 的价格，单位美元 |
+
+- 顶层的价格用于不使用 LLM profile 的程序和 agent；profile 中的价格用于使用该 profile 的 agent，profile 中未设置的项使用顶层的值。
+- `input_cost_per_1m_tokens` 和 `output_cost_per_1m_tokens` 都有值时才估算费用，否则 get_usage 中对应的 cost_usd 为 null。
+- 价格须为非负数。
+
 ### 开启多 agent
 
 [AgentExecutor](05-api-reference/03-agent-executor.md) 和 [AgentSession](05-api-reference/01-agent.md#agentsession) 需要在 `config.toml` 中开启多 agent：
@@ -147,7 +175,7 @@ multi_agent_v3 = true
 
 ### 等待时间
 
-[acquire_agent_result](05-api-reference/03-agent-executor.md#acquire_agent_resultsession_id-timeout_ms)、[run_once](05-api-reference/03-agent-executor.md#run_onceagent-message-message_items-options)、[AgentSession.run](05-api-reference/01-agent.md#runmessage-message_items-timeout_ms) 和 [acquire_result](05-api-reference/01-agent.md#acquire_resulttimeout_ms) 等待 agent 的时间，可以在 `[features.multi_agent_v3]` 中调整。这种写法用 `enabled = true` 开启多 agent，代替 `[features]` 中的 `multi_agent_v3 = true`：
+[acquire_agent_result](05-api-reference/03-agent-executor.md#acquire_agent_resultsession_id-timeout_ms)、[wait_sessions](05-api-reference/03-agent-executor.md#wait_sessionstargets-options)、[run_once](05-api-reference/03-agent-executor.md#run_onceagent-message-message_items-options)、[AgentSession.run](05-api-reference/01-agent.md#runmessage-message_items-timeout_ms) 和 [acquire_result](05-api-reference/01-agent.md#acquire_resulttimeout_ms) 等待 agent 的时间，可以在 `[features.multi_agent_v3]` 中调整。这种写法用 `enabled = true` 开启多 agent，代替 `[features]` 中的 `multi_agent_v3 = true`：
 
 ```toml
 [features.multi_agent_v3]
@@ -195,9 +223,15 @@ max_concurrent_threads_per_session = 8
 | 配置 | 默认值 | 说明 |
 | --- | --- | --- |
 | `max_depth` | `1` | agent 的最大层级。程序开启的会话中的 agent 是第 1 层：为 `1` 时它们不能再创建子 agent，为 `2` 时可以再创建一层 |
-| `max_concurrent_threads_per_session` | `6` | 同时打开的会话数量上限，`start_session` 和 `run_once` 开启的会话以及其中 agent 创建的子 agent 都计入。会话用 [close](05-api-reference/03-agent-executor.md#closesession_id) 关闭后释放名额；`run_once` 取得结果后自动关闭它开启的会话 |
+| `max_concurrent_threads_per_session` | `6` | 同时载入的会话数量上限，`start_session` 和 `run_once` 开启的会话以及其中 agent 创建的子 agent 都计入，已卸载的会话不计入。会话用 [close](05-api-reference/03-agent-executor.md#closesession_id) 关闭后释放名额；`run_once` 取得结果后自动关闭它开启的会话 |
 
-超过上限时，`start_session` 和 `run_once` 抛出 [MultiAgentError](05-api-reference/01-agent.md#multiagenterror)：层级超过 `max_depth` 时 code 为 `AGENT_DEPTH_LIMIT`，数量达到上限时为 `AGENT_LIMIT_REACHED`。程序开启的会话较多时，取得结果后及时关闭会话，或调高 `max_concurrent_threads_per_session`。
+名额已满时，开启新会话或向已卸载的会话发送消息之前，Brainary 先卸载一个会话来腾出名额：
+
+- 只卸载开启它的程序已经运行结束、当前空闲（没有在运行一轮）的会话；创建它的会话已关闭的优先，其次是最久没有收到消息的。
+- 卸载的会话保留对话、ID 和最近一轮的结果。[list_sessions](05-api-reference/03-agent-executor.md#list_sessionsoptions)、get_status、acquire_agent_result、wait_sessions、interrupt 和 close 照常可用，不会载入它；用 run 或 append_message 向它发送消息时自动重新载入，同样占用一个名额。
+- 不保存记录（`ephemeral` 为 true）的会话不能卸载，满足同样条件时直接关闭，见 [会话记录](#会话记录)。
+
+超过上限时，`start_session` 和 `run_once` 抛出 [MultiAgentError](05-api-reference/01-agent.md#multiagenterror)：层级超过 `max_depth` 时 code 为 `AGENT_DEPTH_LIMIT`；名额已满且没有可以卸载的会话时为 `AGENT_LIMIT_REACHED`，这时向已卸载的会话发送消息也会抛出这个错误。程序开启的会话较多时，取得结果后及时关闭会话，或调高 `max_concurrent_threads_per_session`。
 
 ### 记忆上限
 
@@ -245,6 +279,8 @@ brainary poa dist/my-poa.poa -s workspace-write -c agents.max_depth=2
 
 - 程序本身：`brainary poa` 加 `--ephemeral`，或用 Python SDK 时在 `thread_start` 中传 `ephemeral=True`，不保存程序本身的会话记录，Working Memory 也只在内存中。
 - 程序开启的会话：在 [AgentConfig](05-api-reference/02-agent-config.md#agentconfig) 中设 `ephemeral: true`，或在 [start_session](05-api-reference/03-agent-executor.md#startsessionoptions)、[run_once](05-api-reference/03-agent-executor.md#runonceoptions) 的选项中传 `ephemeral: true`（覆盖 AgentConfig 的设置），不保存这个会话的记录。都不设置时照常保存，即使程序本身不保存。
+
+程序所在的 Brainary 会话恢复（resume）后，保存了记录、之前没有关闭的会话随之恢复，处于卸载状态，并分配新的 session_id；用 [list_sessions](05-api-reference/03-agent-executor.md#list_sessionsoptions) 查找，用 [attach_session](05-api-reference/03-agent-executor.md#attach_sessionsession_id) 接管。
 
 ## manifest.toml
 
