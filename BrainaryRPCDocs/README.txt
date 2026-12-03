@@ -1,4 +1,4 @@
-Brainary Workspace 前端接口文档 v0.2.0
+Brainary Workspace 前端接口文档 v0.3.0
 
 使用方式：
 1. 解压此压缩包。
