@@ -33,3 +33,4 @@ text(rows);
 | [API 参考](05-api-reference.md) | 全部对象、方法和类型 |
 | [使用模板开发 PoA](06-template-workflow.md) | 克隆独立模板，检查、打包和运行 PoA，以及模板目录和内部流程 |
 | [运行环境](07-runtime.md) | 运行时直接提供的定时器、计时、随机数、编码、URL 和流等 Web API，console 输出和未捕获错误的处理 |
+| [更新日志](08-changelog.md) | 各版本的变化，以及从 0.2.0 升级到 0.3.0 的方法 |
