@@ -127,7 +127,7 @@ message 和 message_items 至少传入一项。会话的状态为 pending_init�
 - timeout_ms 不是正整数：抛出 RangeError。
 - 会话的状态为 running、shutdown 或 not_found：抛出 [AgentNotIdleError](#agentnotidleerror)，消息不会发送。
 - 超时：抛出 [AgentResultTimeoutError](#agentresulttimeouterror)。这一轮继续运行，之后用 [acquire_result](#acquire_resulttimeout_ms) 获取结果。
-- Brainary 拒绝本次调用：抛出 [MultiAgentError](#multiagenterror)。
+- Brainary 拒绝本次调用：抛出 [MultiAgentError](#multiagenterror)。例如会话已卸载，且没有名额重新载入时，code 为 AGENT_LIMIT_REACHED，见 [agent 层级和数量](../02-configuration.md#agent-层级和数量)。
 
 **示例**：
 
@@ -180,7 +180,7 @@ message 和 message_items 至少传入一项。
 **异常**：
 
 - message 和 message_items 都未传入，或 message 为空白字符串：抛出 TypeError。
-- 会话已关闭等 Brainary 拒绝本次调用的情况：抛出 [MultiAgentError](#multiagenterror)。
+- 会话已关闭、会话已卸载且没有名额重新载入等 Brainary 拒绝本次调用的情况：抛出 [MultiAgentError](#multiagenterror)。
 
 **示例**：
 
@@ -242,7 +242,7 @@ if ((await session.status()) === "completed") {
 
 ## AgentResult
 
-**作用**：一轮运行的结果，由 run、acquire_result、run_once 和 acquire_agent_result 返回。
+**作用**：一轮运行的结果，由 run、acquire_result、run_once、acquire_agent_result 和 wait_sessions 返回。
 
 **类型定义**：
 
@@ -342,7 +342,7 @@ class MultiAgentError extends Error {
 | UNKNOWN_MODEL | {} | model 不是当前 provider 提供的模型 |
 | UNKNOWN_PROFILE | { profile: string } | config.toml 中没有这个 [LLM profile](../02-configuration.md#llm-profile) |
 | UNSUPPORTED_REASONING_EFFORT | { supported: string[] } | 模型不支持该推理强度，supported 为支持的取值 |
-| AGENT_LIMIT_REACHED | { max_threads: number } | 打开的会话数（含子 agent）已达到 [max_concurrent_threads_per_session](../02-configuration.md#agent-层级和数量) |
+| AGENT_LIMIT_REACHED | { max_threads: number } | [max_concurrent_threads_per_session](../02-configuration.md#agent-层级和数量) 的名额已满，且没有可以卸载的会话 |
 | AGENT_DEPTH_LIMIT | { max_depth: number } | 新会话的层级超过 [max_depth](../02-configuration.md#agent-层级和数量) |
 | AGENT_PATH_CONFLICT | { path: string } | 新会话的路径已被打开的会话占用 |
 | AGENT_NICKNAME_CONFLICT | { nickname: string } | 打开的会话中已有同名 nickname |
@@ -350,7 +350,7 @@ class MultiAgentError extends Error {
 | SELF_TARGET | {} | 操作的是调用方自己 |
 | THREAD_NOT_FOUND | {} | 会话不存在或已关闭 |
 | THREAD_UNAVAILABLE | {} | 会话正在关闭 |
-| RESULT_CAPACITY | { max_results: number } | 程序还没有读取的 agent 结果已有 max_results 个（默认 128），不能再开始新的一轮；用 acquire_result 或 acquire_agent_result 读取结果后再试 |
+| RESULT_CAPACITY | { max_results: number } | 程序还没有读取的 agent 结果已有 max_results 个（默认 128），不能再开始新的一轮；用 acquire_result、acquire_agent_result 或 wait_sessions 读取结果后再试 |
 | PERSISTENCE_FAILED | {} | 关闭前保存会话记录失败，会话仍处于打开状态 |
 | UNAVAILABLE | {} | Brainary 暂时无法处理，通常是会话正在结束 |
 | BUSY | {} | 程序正在等待提问的回答，暂时不能发起调用 |
