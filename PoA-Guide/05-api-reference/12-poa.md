@@ -1,6 +1,6 @@
 # PoA
 
-PoA 是 Working Memory 的入口：用它登记集合声明（schema），载入整份数据，得到读写各集合的句柄，以及读回、恢复和删除整份数据。集合的声明方法、句柄和读写方法见 [Working Memory](10-working-memory.md)，从声明到读写的完整步骤见 [quickstart](10-working-memory/00-quickstart.md)。
+PoA 是 Working Memory 的入口：用它登记集合声明（schema），载入整份数据，得到读写各集合的句柄，以及读回、恢复和删除整份数据。它的 [memory](#memory) 属性直接调用宿主的 memory 接口，用于读取较早的快照和访问长期记忆。集合的声明方法、句柄和读写方法见 [Working Memory](10-working-memory.md)，从声明到读写的完整步骤见 [quickstart](10-working-memory/00-quickstart.md)。
 
 PoA 和 Kind 从根入口导入。以下示例中的 `WorkingMemory` 是 quickstart 中生成的声明，只有一个 List 集合 `evidence`：
 
@@ -29,7 +29,7 @@ type KindValue = (typeof Kind)[keyof typeof Kind];  // "WM" | "LTM"
 | 成员 | 说明 |
 | --- | --- |
 | Kind.WM | Working Memory |
-| Kind.LTM | Brainary 当前只受理 Kind.WM，传入 Kind.LTM 时报 KIND_NOT_IMPLEMENTED |
+| Kind.LTM | 长期记忆。PoA 的类型化方法不受理，register_schema 传入 Kind.LTM 时报 KIND_NOT_IMPLEMENTED；长期记忆通过 [memory](#memory) 访问 |
 
 **示例**：
 
@@ -193,4 +193,60 @@ class PoA {
 ~~~js
 await poa.register_schema(Kind.WM, handWrittenSchema);
 const memory = await poa.load_data(Kind.WM, { evidence: { entries: [] } });
+~~~
+
+## 属性
+
+### memory
+
+**作用**：直接调用宿主的 memory 接口，不经过句柄和影子状态，用于类型化方法做不到的操作：读取较早的快照、访问长期记忆（LTM）。各方法返回的字段和 address 的取值规则见 [直接调用 memory 接口](10-working-memory/01-memory.md#直接调用-memory-接口)。
+
+**类型定义**：
+
+~~~ts
+class PoA {
+  readonly memory: MemoryApi;
+}
+
+interface MemoryAddress {
+  partition: "wm" | "ltm";
+  namespace?: string;  // 只用于 "ltm"，省略时为程序自己的命名空间
+}
+
+interface MemoryApi {
+  register_schema(address: MemoryAddress, schema: Record<string, unknown>): Promise<MemoryRegisterReceipt>;
+  write(address: MemoryAddress, data: Record<string, unknown>): Promise<MemoryWriteReceipt>;
+  read(address: MemoryAddress, snapshot_seq?: number): Promise<MemoryReadResult>;
+  delete(address: MemoryAddress): Promise<MemoryDeleteResult>;
+  list(): Promise<MemoryListResult>;
+}
+~~~
+
+MemoryApi、MemoryAddress 和各返回类型由 `@brainary/wm-sdk` 导出。
+
+**异常**：address 不合法（例如给 "wm" 带 namespace）或数据不是 JSON 对象时，抛出 [WmUsageError](10-working-memory/06-errors.md#wmusageerror)；宿主拒绝时抛出 [WmRequestError](10-working-memory/06-errors.md#wmrequesterror)，按 code 区分，例如：
+
+- SCHEMA_NOT_REGISTERED：还没有登记声明。
+- SCHEMA_ALREADY_REGISTERED：已经登记过声明。
+- PARTITION_READ_ONLY：写入、登记或删除其他命名空间的长期记忆。
+- SNAPSHOT_NOT_FOUND：读取的快照已被淘汰或从未存在。
+
+各错误码见 [错误码](10-working-memory/06-errors.md#错误码)。
+
+**示例**：长期记忆在运行结束后保留，之后的运行可以读到。它的声明只登记一次，之后的运行再登记时报 SCHEMA_ALREADY_REGISTERED：
+
+~~~js
+const noteSchema = {
+  $schema: "https://json-schema.org/draft/2020-12/schema",
+  type: "object",
+  properties: { note: { type: "string" } },
+  additionalProperties: false,
+};
+try {
+  await poa.memory.register_schema({ partition: "ltm" }, noteSchema);
+} catch (error) {
+  if (error.code !== "SCHEMA_ALREADY_REGISTERED") throw error;
+}
+const previous = await poa.memory.read({ partition: "ltm" });  // 第一次运行时 data 为 null
+await poa.memory.write({ partition: "ltm" }, { note: "上次处理到 #42" });
 ~~~

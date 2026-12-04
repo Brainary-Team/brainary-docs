@@ -70,7 +70,7 @@ await fileExecutor.apply_patch(`*** Begin Patch
 **输入类型**：
 
 - path: string，必填，图片文件的路径。
-- detail?: "high" | "original"。默认 "high"，返回缩放后的图片；"original" 在模型支持时保留原始分辨率。
+- detail?: ViewImageDetail，即 "high" | "original"。默认 "high"，返回缩放后的图片；"original" 在模型支持时保留原始分辨率。
 - environment_id?: string，执行环境 ID，省略时使用主环境。
 
 **返回值类型**：Promise<ViewImageResult>，可以直接传给 [image](07-io.md#imagevalue-detail) 输出。

@@ -78,7 +78,16 @@ await session.close();
 - agent 使用与程序相同的沙箱。按默认的 `read-only` 沙箱运行时，审查过程不会修改文件，见 [沙箱](02-configuration.md#沙箱)。
 - `model` 须是 `config.toml` 中 `model_provider` 提供的模型，见 [配置 provider](02-configuration.md#配置-provider)。
 
-打包后，通过 Python SDK 传入输入运行：
+打包后，在要审查的仓库目录中用 `--input` 传入输入运行：
+
+```bash
+cd /path/to/repo
+brainary poa --input '{"files":["src/auth.ts","src/db.ts"],"focus":"错误处理"}' /path/to/code-review/dist/my-poa.poa
+```
+
+`files` 是必填字段，不传输入时校验失败，程序不会运行。输入较长时可以写进 JSON 文件，改用 `--input-file ./input.json`，见 [运行方式](03-input-output.md#运行方式)。
+
+也可以通过 Python SDK 传入输入运行：
 
 ```python
 from brainary import Brainary, BrainaryConfig, Poa, PoaPackage
