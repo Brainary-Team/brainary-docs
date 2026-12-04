@@ -30,7 +30,7 @@ Agent、AgentSession、AgentResult、AgentStatus、InterruptResult、CloseResult
 | [IO](05-api-reference/07-io.md) | POA_INPUT、text、image、audio、yield_control、notify、ask |
 | [global](05-api-reference/08-global.md) | exit、Logger、get_usage，以及 TokenUsage、UsageSnapshot 和 PoaApiError |
 | [helper](05-api-reference/09-helper.md) | parse_json_reply、map_limit、shape_of |
-| [PoA](05-api-reference/12-poa.md) | Working Memory 的入口：PoA、Kind、RegisteredPoA，登记声明，载入、读回、恢复和删除整份数据 |
+| [PoA](05-api-reference/12-poa.md) | Working Memory 的入口：PoA、Kind、RegisteredPoA，登记声明，载入、读回、恢复和删除整份数据，以及直接调用 memory 接口的 memory 属性 |
 
 ### Working Memory
 
@@ -77,7 +77,7 @@ Agent、AgentSession、AgentResult、AgentStatus、InterruptResult、CloseResult
 | WaitMode、WaitSessionsOptions、WaitSessionsResult | [WaitSessionsOptions](05-api-reference/03-agent-executor.md#waitsessionsoptions)、[WaitSessionsResult](05-api-reference/03-agent-executor.md#waitsessionsresult) |
 | ImageDetail、TextElement、MessageItem | [MessageItem](05-api-reference/04-message-item.md) |
 | Executor | [Executor](05-api-reference/05-executors.md#executor) |
-| FileExecutor、ViewImageResult | [FileExecutor](05-api-reference/05-executors.md#fileexecutor) |
+| FileExecutor、ViewImageResult、ViewImageDetail | [FileExecutor](05-api-reference/05-executors.md#fileexecutor) |
 | TerminalExecutor、ExecCommandOptions、ExecOutput、EnvironmentReady、ShellCommandError | [TerminalExecutor](05-api-reference/05-executors.md#terminalexecutor) |
 | McpExecutor、McpResourcePage、McpResourceTemplatePage、McpResourceRead | [McpExecutor](05-api-reference/05-executors.md#mcpexecutor) |
 | McpToolResult、McpContentBlock | [McpToolResult](05-api-reference/05-executors.md#mcptoolresult) |
@@ -93,6 +93,7 @@ Agent、AgentSession、AgentResult、AgentStatus、InterruptResult、CloseResult
 | PoaApiError、PoaApiErrorCode | [PoaApiError](05-api-reference/08-global.md#poaapierror) |
 | JsonReply | [helper](05-api-reference/09-helper.md) |
 | PoA、Kind、KindValue、RegisteredPoA | [PoA](05-api-reference/12-poa.md) |
+| MemoryApi、MemoryAddress | [PoA.memory](05-api-reference/12-poa.md#memory) |
 | WM、SenseInput、SenseOutput | [WM.notice](05-api-reference/11-episodic-memory/01-notice.md) |
 | AssociateInput、AssociateOutput、AssociateEpisode、AssociateEvidence | [WM.associate](05-api-reference/11-episodic-memory/02-associate.md) |
 | ReflectInput、ReflectItem、ReflectOutput、ReflectAdjustment | [WM.reflect](05-api-reference/11-episodic-memory/03-reflect.md) |

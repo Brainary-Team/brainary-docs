@@ -134,6 +134,18 @@ brainary poa dist/my-poa.poa --json --skip-git-repo-check --ephemeral
 {"ok":true,"message":"Hello from Brainary PoA."}
 ```
 
+用 `--input` 传入业务输入，或用 `--input-file` 从 JSON 文件读取，两者只能二选一：
+
+```bash
+brainary poa dist/my-poa.poa --input '{"message":"你好"}' --json --skip-git-repo-check --ephemeral
+```
+
+默认示例会返回传入的消息：
+
+```json
+{"ok":true,"message":"你好"}
+```
+
 `--json` 会同时输出运行事件，业务结果在 `custom_tool_call_output` 中。确认命令没有报错，并且返回了预期内容。
 自己的 PoA 如果要调用模型或工具，还需要配置对应服务。
 
