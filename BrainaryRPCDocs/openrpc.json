@@ -2,7 +2,7 @@
   "openrpc": "1.3.2",
   "info": {
     "title": "Brainary Workspace 前端接口文档",
-    "version": "0.2.0"
+    "version": "0.3.0"
   },
   "methods": [
     {
@@ -2521,8 +2521,7 @@
             }
           }
         }
-      ],
-      "x-note": "interactive 模式须确认 initialize 响应 capabilities.userInputMode=true。长任务的初始响应可能只返回 cell 提示；当前实现缺少统一的异步最终 output 事件。"
+      ]
     },
     {
       "name": "poa/read",
@@ -7076,7 +7075,7 @@
         }
       ],
       "x-direction": "notification",
-      "x-availability": "pr126",
+      "x-availability": "experimental",
       "x-paramsSchema": {
         "$ref": "#/components/schemas/poa_executionStarted__5a0d0b7"
       },
@@ -7207,7 +7206,7 @@
         }
       ],
       "x-direction": "notification",
-      "x-availability": "pr126",
+      "x-availability": "experimental",
       "x-paramsSchema": {
         "$ref": "#/components/schemas/poa_log__f95dcaa"
       },
@@ -47523,26 +47522,5 @@
     ],
     "framing": "one JSON message per line",
     "jsonrpcField": "omitted"
-  },
-  "x-source": {
-    "date": "2026-11-23",
-    "head": "2adaf6ff32f56138e28f5f5ee2cf3a1566514c69",
-    "source": "基于 brainary-codex/provider-model-crud 远端分支快照，接口说明经过人工补充；未合并到 main 前不代表已发布版本。",
-    "schemaHashes": {
-      "codex-rs/app-server-protocol/src/protocol/common.rs": "140981a1585da41c0995b951b6620ed695c458b7",
-      "codex-rs/app-server-protocol/schema/json/ClientRequest.json": "20cc1285d30cee4d6036a4aaf87d94971a3c2570",
-      "codex-rs/app-server-protocol/schema/json/ServerNotification.json": "ba555b49098ff82d22c9d8d2f6a029579ab3736e",
-      "codex-rs/app-server-protocol/schema/json/ServerRequest.json": "5451a4fd4638bdc849bb33b6bdfc1cf585672728",
-      "codex-rs/app-server-protocol/schema/precomputed/app-server-exports-experimental.json.zst": "4f02948c9ce8387e87fac5a7dba1d8f4e93d7824"
-    },
-    "poaLogPr": {
-      "url": "https://github.com/Brainary-Team/brainary-codex/pull/126",
-      "state": "OPEN / 未合并（整理时核实）",
-      "head": "e6a2f094399c2837584ef286951da86f8643353f"
-    },
-    "poaReportSource": {
-      "head": "f9219efc9ebf2d8d03d2fd6af736b06d2d6b5f07",
-      "note": "poa/read 与 poa/report/published 的 schema 取自该提交生成的产物。"
-    }
   }
 }
