@@ -2524,6 +2524,157 @@
       ]
     },
     {
+      "name": "poa/read",
+      "summary": "读取 PoA 运行状态",
+      "description": "按 `api` 读取指定 thread 上 PoA 程序留下的内容，一次一项：`memory.runs` 列出保留了 Working Memory 的运行；`memory.read` 读取某次运行的 Working Memory，带 `snapshotSeq` 时读取那个快照；`memory.schema` 读取它的声明；`report.latest` 读取每个运行、topic 和 key 最新的一条报告。`namespace` 取自 `memory.runs` 的结果或报告的 `key`。服务端只在 thread 加载期间保留报告，`report.latest` 返回的 `threadLoaded` 为 false 时，没有报告不代表程序没有发布过。加载期间也有上限：每个 thread 保留最近 100 个运行的报告，全进程合计约 64 MiB，超过时先淘汰最久没有发布报告的 thread，再淘汰发布报告的 thread 的其他运行（从最早的起），最后淘汰这个运行较早的报告，刚发布的那一条总是保留。`memory.runs` 不列出存储无法读取的运行（记录损坏，或由以其他方式保存记录的版本写入），其余运行照常列出。读不到时以 invalid request 拒绝，`data` 说明原因：`{ type: \"noSuchMemory\" }` 表示这个 thread 没有该 namespace 的 Working Memory，`{ type: \"snapshotNotKept\", snapshotSeq }` 表示该快照未保留。需在 initialize 中开启 capabilities.experimentalApi。",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "threadId",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "api",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "memory.runs",
+              "memory.read",
+              "memory.schema",
+              "report.latest"
+            ]
+          },
+          "required": true
+        },
+        {
+          "name": "args",
+          "schema": {
+            "description": "随 `api` 而定：`memory.runs` 传空对象；`memory.read` 传 `partition`、`namespace` 和可选的 `snapshotSeq`；`memory.schema` 传 `partition` 和 `namespace`；`report.latest` 可传 `runId` 和 `topic` 过滤。",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PoaReadParams__46498ec__PoaMemoryRunsParams"
+              },
+              {
+                "$ref": "#/components/schemas/PoaReadParams__46498ec__PoaMemoryReadParams"
+              },
+              {
+                "$ref": "#/components/schemas/PoaReadParams__46498ec__PoaMemorySchemaParams"
+              },
+              {
+                "$ref": "#/components/schemas/PoaReadParams__46498ec__PoaReportLatestParams"
+              }
+            ]
+          },
+          "required": true
+        }
+      ],
+      "tags": [
+        {
+          "name": "PoA"
+        }
+      ],
+      "x-direction": "request",
+      "x-availability": "experimental",
+      "x-paramsSchema": {
+        "$ref": "#/components/schemas/PoaReadParams__46498ec"
+      },
+      "x-wireExample": {
+        "method": "poa/read",
+        "id": 1,
+        "params": {
+          "threadId": "thread_demo",
+          "api": "memory.read",
+          "args": {
+            "partition": "wm",
+            "namespace": "run_demo"
+          }
+        }
+      },
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/PoaReadResponse__73480e7"
+        }
+      },
+      "x-replyExample": {
+        "id": 1,
+        "result": {
+          "api": "memory.read",
+          "result": {
+            "partition": "wm",
+            "namespace": "run_demo",
+            "data": {
+              "evidence": {
+                "entries": [
+                  {
+                    "item_id": "first",
+                    "position": 0,
+                    "value": {
+                      "title": "verified source",
+                      "verified": true
+                    }
+                  }
+                ],
+                "position_high_water": 0
+              }
+            },
+            "snapshotSeq": 3
+          }
+        }
+      },
+      "examples": [
+        {
+          "name": "schema-validated-example",
+          "params": [
+            {
+              "name": "threadId",
+              "value": "thread_demo"
+            },
+            {
+              "name": "api",
+              "value": "memory.read"
+            },
+            {
+              "name": "args",
+              "value": {
+                "partition": "wm",
+                "namespace": "run_demo"
+              }
+            }
+          ],
+          "result": {
+            "name": "result",
+            "value": {
+              "api": "memory.read",
+              "result": {
+                "partition": "wm",
+                "namespace": "run_demo",
+                "data": {
+                  "evidence": {
+                    "entries": [
+                      {
+                        "item_id": "first",
+                        "position": 0,
+                        "value": {
+                          "title": "verified source",
+                          "verified": true
+                        }
+                      }
+                    ],
+                    "position_high_water": 0
+                  }
+                },
+                "snapshotSeq": 3
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "model/list",
       "summary": "获取模型列表",
       "description": "获取可选模型和供应商结果；选择时使用 data[].model，不能用 displayName 代替。",
@@ -6136,6 +6287,106 @@
             {
               "name": "sessionId",
               "value": "session_demo"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "poa/report/published",
+      "summary": "PoA 运行报告",
+      "description": "PoA 程序发布报告时发送给所有开启了 experimentalApi 的连接，不论连接关注哪些 thread。Working Memory 每记录一个快照产生一条（清空一份本来没有数据的文档不记录快照，也不产生报告）：登记声明时 topic 为 `wm.schema`，`payload.value` 为 `{ schema }`；写入或清空时 topic 为 `wm.data`，`payload.value` 为 `{ op, data, snapshotSeq }`，`op` 取 `write` 或 `delete`，清空时 `data` 为 `null`。`key` 是这次运行的 Working Memory namespace。payload 超过 1 MiB 时以 `{ type: \"omitted\", bytes }` 代替，`wm.data` 用 `poa/read` 的 `memory.read`、`wm.schema` 用 `memory.schema` 读取内容。`reportSeq` 出现间隔说明漏收了通知，用 `poa/read` 的 `report.latest` 补齐；同一次运行的改动按 `snapshotSeq` 判断先后。程序发布失败的报告不补发，也不占序号，展示以 `memory.read` 为准。报告只来自 thread 当前这次加载：thread 卸载、归档、删除或重新加载之后，上一次加载中仍在收尾的程序发出的报告被拒绝，不发送给任何连接。PoA 程序派出的 thread 没有 `thread/started`，见到未知的 `threadId` 时用 `thread/read` 读取。不展示报告的客户端可以在 initialize 的 `optOutNotificationMethods` 中退订。",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "report",
+          "schema": {
+            "$ref": "#/components/schemas/PoaReportPublishedNotification__e8c4f60__PoaReport"
+          },
+          "required": true
+        }
+      ],
+      "tags": [
+        {
+          "name": "PoA"
+        }
+      ],
+      "x-direction": "notification",
+      "x-availability": "experimental",
+      "x-paramsSchema": {
+        "$ref": "#/components/schemas/PoaReportPublishedNotification__e8c4f60"
+      },
+      "x-wireExample": {
+        "method": "poa/report/published",
+        "params": {
+          "report": {
+            "threadId": "thread_demo",
+            "runId": "run_demo",
+            "turnId": "turn_demo",
+            "reportSeq": 3,
+            "topic": "wm.data",
+            "key": "run_demo",
+            "payload": {
+              "type": "inline",
+              "value": {
+                "op": "write",
+                "data": {
+                  "evidence": {
+                    "entries": [
+                      {
+                        "item_id": "first",
+                        "position": 0,
+                        "value": {
+                          "title": "verified source",
+                          "verified": true
+                        }
+                      }
+                    ],
+                    "position_high_water": 0
+                  }
+                },
+                "snapshotSeq": 3
+              }
+            }
+          }
+        }
+      },
+      "examples": [
+        {
+          "name": "schema-validated-example",
+          "params": [
+            {
+              "name": "report",
+              "value": {
+                "threadId": "thread_demo",
+                "runId": "run_demo",
+                "turnId": "turn_demo",
+                "reportSeq": 3,
+                "topic": "wm.data",
+                "key": "run_demo",
+                "payload": {
+                  "type": "inline",
+                  "value": {
+                    "op": "write",
+                    "data": {
+                      "evidence": {
+                        "entries": [
+                          {
+                            "item_id": "first",
+                            "position": 0,
+                            "value": {
+                              "title": "verified source",
+                              "verified": true
+                            }
+                          }
+                        ],
+                        "position_high_water": 0
+                      }
+                    },
+                    "snapshotSeq": 3
+                  }
+                }
+              }
             }
           ]
         }
@@ -46625,6 +46876,637 @@
               "chat"
             ],
             "type": "string"
+          }
+        ]
+      },
+      "PoaReadParams__46498ec": {
+        "description": "Reads what PoA programs left on a thread, one read per call, named the way the PoA API names its calls.",
+        "oneOf": [
+          {
+            "description": "The latest report of each run, topic and key the server keeps for the thread.",
+            "properties": {
+              "api": {
+                "enum": [
+                  "report.latest"
+                ],
+                "type": "string"
+              },
+              "args": {
+                "$ref": "#/components/schemas/PoaReadParams__46498ec__PoaReportLatestParams"
+              }
+            },
+            "required": [
+              "api",
+              "args"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The runs whose working memory the store keeps for the thread.",
+            "properties": {
+              "api": {
+                "enum": [
+                  "memory.runs"
+                ],
+                "type": "string"
+              },
+              "args": {
+                "$ref": "#/components/schemas/PoaReadParams__46498ec__PoaMemoryRunsParams"
+              }
+            },
+            "required": [
+              "api",
+              "args"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A run's working memory, as it is now or as a kept snapshot recorded it.",
+            "properties": {
+              "api": {
+                "enum": [
+                  "memory.read"
+                ],
+                "type": "string"
+              },
+              "args": {
+                "$ref": "#/components/schemas/PoaReadParams__46498ec__PoaMemoryReadParams"
+              }
+            },
+            "required": [
+              "api",
+              "args"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The schema a run's working memory was declared with.",
+            "properties": {
+              "api": {
+                "enum": [
+                  "memory.schema"
+                ],
+                "type": "string"
+              },
+              "args": {
+                "$ref": "#/components/schemas/PoaReadParams__46498ec__PoaMemorySchemaParams"
+              }
+            },
+            "required": [
+              "api",
+              "args"
+            ],
+            "type": "object"
+          }
+        ],
+        "properties": {
+          "threadId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "threadId"
+        ],
+        "title": "PoaReadParams",
+        "type": "object"
+      },
+      "PoaReadParams__46498ec__PoaMemoryPartition": {
+        "description": "The memory partitions `poa/read` reads. Only working memory: long-term memory is not readable here yet.",
+        "enum": [
+          "wm"
+        ],
+        "type": "string"
+      },
+      "PoaReadParams__46498ec__PoaMemoryReadParams": {
+        "additionalProperties": false,
+        "description": "The fields of the PoA API's `memory.read`, except that a working memory is named by its namespace: the client reads from no run of its own.",
+        "properties": {
+          "namespace": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PoaReadParams__46498ec__PoaNamespace"
+              }
+            ],
+            "description": "The run's working memory namespace, as `memory.runs` or a report's key gives it."
+          },
+          "partition": {
+            "$ref": "#/components/schemas/PoaReadParams__46498ec__PoaMemoryPartition"
+          },
+          "snapshotSeq": {
+            "description": "A kept snapshot to read instead of the current document.",
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "namespace",
+          "partition"
+        ],
+        "type": "object"
+      },
+      "PoaReadParams__46498ec__PoaMemoryRunsParams": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "PoaReadParams__46498ec__PoaMemorySchemaParams": {
+        "additionalProperties": false,
+        "properties": {
+          "namespace": {
+            "$ref": "#/components/schemas/PoaReadParams__46498ec__PoaNamespace"
+          },
+          "partition": {
+            "$ref": "#/components/schemas/PoaReadParams__46498ec__PoaMemoryPartition"
+          }
+        },
+        "required": [
+          "namespace",
+          "partition"
+        ],
+        "type": "object"
+      },
+      "PoaReadParams__46498ec__PoaNamespace": {
+        "type": "string"
+      },
+      "PoaReadParams__46498ec__PoaReportLatestParams": {
+        "additionalProperties": false,
+        "properties": {
+          "runId": {
+            "description": "Only this run's reports.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "topic": {
+            "description": "Only reports on this topic.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "PoaReadResponse__73480e7": {
+        "description": "What a `poa/read` read returned, as `{ api, result }` under the `api` it was asked.",
+        "oneOf": [
+          {
+            "properties": {
+              "api": {
+                "enum": [
+                  "report.latest"
+                ],
+                "type": "string"
+              },
+              "result": {
+                "$ref": "#/components/schemas/PoaReadResponse__73480e7__PoaReportLatestResponse"
+              }
+            },
+            "required": [
+              "api",
+              "result"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "api": {
+                "enum": [
+                  "memory.runs"
+                ],
+                "type": "string"
+              },
+              "result": {
+                "$ref": "#/components/schemas/PoaReadResponse__73480e7__PoaMemoryRunsResponse"
+              }
+            },
+            "required": [
+              "api",
+              "result"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "api": {
+                "enum": [
+                  "memory.read"
+                ],
+                "type": "string"
+              },
+              "result": {
+                "$ref": "#/components/schemas/PoaReadResponse__73480e7__PoaMemoryReadResponse"
+              }
+            },
+            "required": [
+              "api",
+              "result"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "api": {
+                "enum": [
+                  "memory.schema"
+                ],
+                "type": "string"
+              },
+              "result": {
+                "$ref": "#/components/schemas/PoaReadResponse__73480e7__PoaMemorySchemaResponse"
+              }
+            },
+            "required": [
+              "api",
+              "result"
+            ],
+            "type": "object"
+          }
+        ],
+        "title": "PoaReadResponse"
+      },
+      "PoaReadResponse__73480e7__PoaMemoryPartition": {
+        "description": "The memory partitions `poa/read` reads. Only working memory: long-term memory is not readable here yet.",
+        "enum": [
+          "wm"
+        ],
+        "type": "string"
+      },
+      "PoaReadResponse__73480e7__PoaMemoryReadResponse": {
+        "description": "The fields of the PoA API's `memory.read` response.",
+        "properties": {
+          "data": {
+            "description": "The document, or `null` when that snapshot holds no data: the one its declaration recorded, or one a delete recorded."
+          },
+          "namespace": {
+            "$ref": "#/components/schemas/PoaReadResponse__73480e7__PoaNamespace"
+          },
+          "partition": {
+            "$ref": "#/components/schemas/PoaReadResponse__73480e7__PoaMemoryPartition"
+          },
+          "snapshotSeq": {
+            "description": "The snapshot that holds what was read.",
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "namespace",
+          "partition",
+          "snapshotSeq"
+        ],
+        "type": "object"
+      },
+      "PoaReadResponse__73480e7__PoaMemoryRun": {
+        "description": "A run whose working memory the store keeps.",
+        "properties": {
+          "createdAt": {
+            "description": "Unix seconds when the run declared its working memory.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "namespace": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PoaReadResponse__73480e7__PoaNamespace"
+              }
+            ],
+            "description": "The run's working memory namespace: what `memory.read` and `memory.schema` take, and the key the PoA SDK reports it under."
+          },
+          "snapshots": {
+            "description": "The snapshots it keeps, oldest first; the last is the current document. Older ones were dropped by the store's retention limits.",
+            "items": {
+              "$ref": "#/components/schemas/PoaReadResponse__73480e7__PoaMemorySnapshot"
+            },
+            "type": "array"
+          },
+          "turnId": {
+            "description": "The turn the run started in.",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "Unix seconds of its last change.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "createdAt",
+          "namespace",
+          "snapshots",
+          "turnId",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "PoaReadResponse__73480e7__PoaMemoryRunsResponse": {
+        "properties": {
+          "runs": {
+            "description": "The runs whose working memory the store keeps, oldest first. A thread keeps its latest runs only, a run that never declared working memory has none, and a run whose memory record the store cannot read is left out, so a run missing here may be any of these.",
+            "items": {
+              "$ref": "#/components/schemas/PoaReadResponse__73480e7__PoaMemoryRun"
+            },
+            "type": "array"
+          },
+          "thread": {
+            "$ref": "#/components/schemas/PoaReadResponse__73480e7__PoaThreadMemory"
+          }
+        },
+        "required": [
+          "runs",
+          "thread"
+        ],
+        "type": "object"
+      },
+      "PoaReadResponse__73480e7__PoaMemorySchemaResponse": {
+        "properties": {
+          "namespace": {
+            "$ref": "#/components/schemas/PoaReadResponse__73480e7__PoaNamespace"
+          },
+          "partition": {
+            "$ref": "#/components/schemas/PoaReadResponse__73480e7__PoaMemoryPartition"
+          },
+          "schema": {
+            "description": "The JSON Schema the working memory was declared with."
+          }
+        },
+        "required": [
+          "namespace",
+          "partition",
+          "schema"
+        ],
+        "type": "object"
+      },
+      "PoaReadResponse__73480e7__PoaMemorySnapshot": {
+        "properties": {
+          "bytes": {
+            "description": "The UTF-8 bytes of the data it holds; 0 when it holds none.",
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "seq": {
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bytes",
+          "seq"
+        ],
+        "type": "object"
+      },
+      "PoaReadResponse__73480e7__PoaNamespace": {
+        "type": "string"
+      },
+      "PoaReadResponse__73480e7__PoaReport": {
+        "description": "A report a PoA program published with `report.publish`.\n\nWhat a report means is between the program and the client showing it: the server adds who reported and a number, and passes the topic, key and payload on as the program sent them.",
+        "properties": {
+          "key": {
+            "description": "Tells apart the things one topic covers, as the program names them.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "payload": {
+            "$ref": "#/components/schemas/PoaReadResponse__73480e7__PoaReportPayload"
+          },
+          "reportSeq": {
+            "description": "Increases across the server process: a later report on the same key has a greater number. A gap between notifications means some were missed; `poa/read` with `report.latest` catches up.",
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "runId": {
+            "description": "The run that reported, unique across threads.",
+            "type": "string"
+          },
+          "threadId": {
+            "description": "The thread of the program that reported.",
+            "type": "string"
+          },
+          "topic": {
+            "description": "What the report is about, as the program names it.",
+            "type": "string"
+          },
+          "turnId": {
+            "description": "The turn the run started in.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "payload",
+          "reportSeq",
+          "runId",
+          "threadId",
+          "topic",
+          "turnId"
+        ],
+        "type": "object"
+      },
+      "PoaReadResponse__73480e7__PoaReportLatestResponse": {
+        "properties": {
+          "reports": {
+            "description": "The matching reports, in the order they were numbered.",
+            "items": {
+              "$ref": "#/components/schemas/PoaReadResponse__73480e7__PoaReport"
+            },
+            "type": "array"
+          },
+          "threadLoaded": {
+            "description": "Whether the thread is loaded in this server process. The server keeps a thread's reports only while it is, so no reports from a thread that is not loaded means nothing is kept, not that its programs reported nothing.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reports",
+          "threadLoaded"
+        ],
+        "type": "object"
+      },
+      "PoaReadResponse__73480e7__PoaReportPayload": {
+        "description": "What a report carries.",
+        "oneOf": [
+          {
+            "description": "The program's JSON, which the server passes on without reading it.",
+            "properties": {
+              "type": {
+                "enum": [
+                  "inline"
+                ],
+                "title": "InlinePoaReportPayloadType",
+                "type": "string"
+              },
+              "value": true
+            },
+            "required": [
+              "type",
+              "value"
+            ],
+            "title": "InlinePoaReportPayload",
+            "type": "object"
+          },
+          {
+            "description": "Left out for its size; `bytes` is the size of its JSON.",
+            "properties": {
+              "bytes": {
+                "format": "uint",
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              "type": {
+                "enum": [
+                  "omitted"
+                ],
+                "title": "OmittedPoaReportPayloadType",
+                "type": "string"
+              }
+            },
+            "required": [
+              "bytes",
+              "type"
+            ],
+            "title": "OmittedPoaReportPayload",
+            "type": "object"
+          }
+        ]
+      },
+      "PoaReadResponse__73480e7__PoaThreadMemory": {
+        "description": "What the server knows of a thread, which says whether its runs' working memory can be there.",
+        "oneOf": [
+          {
+            "description": "A thread kept on disk: its runs' working memory outlives the runs and, when the server keeps state on disk, the server process.",
+            "enum": [
+              "persistent"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "An ephemeral thread loaded in this server process: its runs keep working memory only while they run.",
+            "enum": [
+              "ephemeral"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "No thread the server knows. An ephemeral thread leaves nothing behind once unloaded, so this is also what one becomes.",
+            "enum": [
+              "unknown"
+            ],
+            "type": "string"
+          }
+        ]
+      },
+      "PoaReportPublishedNotification__e8c4f60": {
+        "description": "A PoA program on some thread published a report.",
+        "properties": {
+          "report": {
+            "$ref": "#/components/schemas/PoaReportPublishedNotification__e8c4f60__PoaReport"
+          }
+        },
+        "required": [
+          "report"
+        ],
+        "title": "PoaReportPublishedNotification",
+        "type": "object"
+      },
+      "PoaReportPublishedNotification__e8c4f60__PoaReport": {
+        "description": "A report a PoA program published with `report.publish`.\n\nWhat a report means is between the program and the client showing it: the server adds who reported and a number, and passes the topic, key and payload on as the program sent them.",
+        "properties": {
+          "key": {
+            "description": "Tells apart the things one topic covers, as the program names them.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "payload": {
+            "$ref": "#/components/schemas/PoaReportPublishedNotification__e8c4f60__PoaReportPayload"
+          },
+          "reportSeq": {
+            "description": "Increases across the server process: a later report on the same key has a greater number. A gap between notifications means some were missed; `poa/read` with `report.latest` catches up.",
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "runId": {
+            "description": "The run that reported, unique across threads.",
+            "type": "string"
+          },
+          "threadId": {
+            "description": "The thread of the program that reported.",
+            "type": "string"
+          },
+          "topic": {
+            "description": "What the report is about, as the program names it.",
+            "type": "string"
+          },
+          "turnId": {
+            "description": "The turn the run started in.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "payload",
+          "reportSeq",
+          "runId",
+          "threadId",
+          "topic",
+          "turnId"
+        ],
+        "type": "object"
+      },
+      "PoaReportPublishedNotification__e8c4f60__PoaReportPayload": {
+        "description": "What a report carries.",
+        "oneOf": [
+          {
+            "description": "The program's JSON, which the server passes on without reading it.",
+            "properties": {
+              "type": {
+                "enum": [
+                  "inline"
+                ],
+                "title": "InlinePoaReportPayloadType",
+                "type": "string"
+              },
+              "value": true
+            },
+            "required": [
+              "type",
+              "value"
+            ],
+            "title": "InlinePoaReportPayload",
+            "type": "object"
+          },
+          {
+            "description": "Left out for its size; `bytes` is the size of its JSON.",
+            "properties": {
+              "bytes": {
+                "format": "uint",
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              "type": {
+                "enum": [
+                  "omitted"
+                ],
+                "title": "OmittedPoaReportPayloadType",
+                "type": "string"
+              }
+            },
+            "required": [
+              "bytes",
+              "type"
+            ],
+            "title": "OmittedPoaReportPayload",
+            "type": "object"
           }
         ]
       }

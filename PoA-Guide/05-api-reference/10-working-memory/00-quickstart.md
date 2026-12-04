@@ -1,29 +1,23 @@
 # 快速开始
 
-这篇文档展示如何在编写PoA的时候快速接入Working Memory
+本篇在按[快速开始](../../01-quickstart.md)创建的项目里接入 Working Memory：声明集合、生成 schema、登记并载入，再做一次读写。
 
-## 1. 声明集合
+## 1. 安装
 
-一个典型的PoA目录如下：
+在项目根目录安装 Working Memory SDK：
 
-```text
-my-poa/
-├── src/
-│   ├── memory.mts          # 集合声明
-│   └── main.mts            # 入口，注册并装载
-├── generated/
-│   └── memory.mts          # 生成的 schema
-├── dist/
-│   └── poa.js              # 打包产物
-├── wm.json                 # 声明文件、根类和生成位置
-└── tsconfig.json
+```bash
+pnpm add @brainary/wm-sdk
 ```
-其中`generated/` 和 `dist/` 由后面的生成与打包命令产生。
 
-PoA作者在 `src/memory.mts` 中用 TypeScript 类型标记声明集合字段。根类的字段必须使用 `declare`，不能有初值，也不能带 `private` / `protected`；根类不能继承或实现其他类。值类型写在同一文件。
+集合的标记类型（`List`、`Graph`、`Tree`、`KvMap`）和生成 schema 的命令 `wm-to-schema` 都由它提供。`PoA` 与 `Kind` 从 `@brainary/poa-sdk` 导入。
+
+## 2. 声明集合
+
+新建 `src/memory.ts`，用一个导出的 interface 声明集合：
 
 ```typescript
-// src/memory.mts
+// src/memory.ts
 import type { List } from "@brainary/wm-sdk";
 
 export interface Evidence {
@@ -31,73 +25,53 @@ export interface Evidence {
   verified?: boolean;
 }
 
-export class WorkingMemory {
-  declare evidence: List<Evidence>;
+export interface WorkingMemory {
+  evidence: List<Evidence>;
 }
 ```
 
-上面的 `WorkingMemory` 只是这篇文档选用的例子。根类叫什么、声明哪些集合、项长什么样，都由作者决定；这里只有一个 List 字段 `evidence`，项的形状是 `Evidence`。
+`WorkingMemory` 是根类型，每个字段是一个集合，字段名就是集合名。这里只有一个 List 字段 `evidence`，项的形状是 `Evidence`。根类型叫什么、声明哪些集合，由作者决定。
 
-## 2. 生成 schema
+根类型的写法限制见[声明](01-memory.md#声明)。
 
-PoA作者在 `wm.json` 中指出声明文件、根类和生成位置：
-
-```json
-{
-  "declarations": [
-    {
-      "source": "src/memory.mts",
-      "class": "WorkingMemory",
-      "id": "urn:example:wm-quickstart",
-      "output": "memory.mts"
-    }
-  ],
-  "out_dir": "generated",
-  "entry": "src/main.mts",
-  "bundle": "dist/poa.js",
-  "tsconfig": "tsconfig.json"
-}
-```
-
-在 SDK 仓库根目录先构建 SDK，再把 `wm.json` 的路径传给 `build_cli.js`：
+## 3. 生成 schema
 
 ```bash
-npm run build
-node packages/wm-sdk/dist/build_cli.js wm.json
+pnpm exec wm-to-schema src/memory.ts --id urn:example:wm-quickstart --root WorkingMemory --out src/generated/memory.ts
 ```
 
-这条命令读取 `src/memory.mts`，检查 TypeScript 项目，写出 `generated/memory.mts`。生成文件提供 `WorkingMemory.to_schema()`。入口文件按 NodeNext 规则用 `.mjs` 扩展名导入它。磁盘上不会先生成一个同名的 `generated/memory.mjs`。
+- `--id` 是 schema 的 `$id`，取一个不带 `#` 片段的绝对 URI。
+- `--root` 指定根类型。
+- `--out` 写出一个 TypeScript 模块，导出常量 `workingMemorySchema`。
 
-## 3. 注册并装载
+修改 `src/memory.ts` 或它引用的类型之后，重新执行这条命令。生成的文件不要手工编辑。
 
-作者在入口文件中导入生成模块，再注册并装载：
+## 4. 登记并载入
+
+把 `src/main.ts` 替换为：
 
 ```typescript
-// src/main.mts
-import { Kind, PoA } from "@brainary/poa-sdk";
-import { WorkingMemory } from "../generated/memory.mjs";
+// src/main.ts
+import { Kind, PoA, text } from "@brainary/poa-sdk";
+import { workingMemorySchema } from "./generated/memory.js";
 
-export async function run_wm() {
-  const poa = await new PoA({ agent_id: "wm-quickstart" })
-    .register_schema(Kind.WM, WorkingMemory.to_schema());
+const poa = new PoA({ agent_id: "wm-quickstart" });
+const owner = await poa.register_schema(Kind.WM, workingMemorySchema);
 
-  const memory = await poa.load_data(Kind.WM, {
-    evidence: { entries: [] },
-  });
-}
+const memory = await owner.load_data(Kind.WM, {
+  evidence: { entries: [] },
+});
 ```
 
-其中重要的概念：
-
 - `PoA` 是入口，构造参数为 `{ agent_id: string }`。`agent_id` 只做作者标签。
-- `register_schema` 成功后返回带声明类型的注册对象。
+- `register_schema` 成功后返回带声明类型的登记对象 `owner`。
 - `load_data` 成功后返回按声明字段生成的 `memory` 句柄。
 
-`Kind` 这里只传 `Kind.WM`。初始数据的顶层字段必须与 schema 完全一致。List 的初始形状是 `{ entries: [] }`。
+初始数据的顶层字段必须与 schema 完全一致。List 的初始形状是 `{ entries: [] }`。
 
-## 4. 写入并查询
+## 5. 写入并查询
 
-装载得到 `memory` 之后，按字段名调用集合方法：
+接着在 `src/main.ts` 中写入一项并查回：
 
 ```typescript
 await memory.evidence.append("first", {
@@ -107,11 +81,25 @@ await memory.evidence.append("first", {
 const page = await memory.evidence.query({
   filter: { item_id: "first" },
 });
+text(page.items);
 ```
 
 `append` 返回 `{ position }`，位置从 0 起。`filter` 的多个条件取交集，这里只按 `item_id` 查询。
 
-## 5. 多笔写入
+打包并运行：
+
+```bash
+pnpm package
+brainary poa dist/my-poa.poa
+```
+
+在 Git 仓库外运行时加 `--skip-git-repo-check`。输出中包含查到的那一项：
+
+```text
+[{"item_id":"first","position":0,"value":{"title":"verified source","verified":true}}]
+```
+
+## 6. 多笔写入
 
 单独一次写入会自己提交。多笔写入放进 `memory.batch`，回调成功后整批最多提交一次。回调必须同步执行并返回 `undefined`，不能 `await`、不能嵌套调用、不能返回 Promise。写操作返回 Promise，在回调里用 `void` 丢掉它。
 
@@ -122,4 +110,4 @@ await memory.batch(() => {
 });
 ```
 
-同一根类还可以声明 `Graph`、`Tree` 和 `KvMap`。字段名就是句柄名，装载后从 `memory` 的同名字段调用。
+同一根类型还可以声明 `Graph`、`Tree` 和 `KvMap`。字段名就是句柄名，载入后从 `memory` 的同名字段调用。

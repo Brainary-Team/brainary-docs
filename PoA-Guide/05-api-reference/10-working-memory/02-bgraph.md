@@ -18,7 +18,7 @@ const result = await incidentGraph.add_node(
 );
 ~~~
 
-新增不会覆盖已有节点。id 已存在时返回 STRUCTURE_CONFLICT；node_class 未在当前 graph 声明、props 不符声明的值类型、或写入未声明的属性返回 INVALID_ARGUMENT。
+新增不会覆盖已有节点。id 已存在时返回 STRUCTURE_CONFLICT；node_class 未在当前 graph 声明时返回 INVALID_STRUCTURE；props 不符声明的值类型、或写入未声明的属性返回 INVALID_ARGUMENT。
 
 ### add_edge(edge)
 
@@ -42,7 +42,7 @@ const result = await incidentGraph.add_edge(
 );
 ~~~
 
-端点节点必须已经存在，端点类别必须正好是该边类别声明的 from_class 与 to_class，端点不存在时返回 CONSTRAINT_VIOLATION。端点属于另一个 graph 或 tree 时返回 INVALID_STRUCTURE。这两项与多重边唯一性都在本次调用时校验，规则见下面的提交与约束。
+端点节点必须已经存在于当前 graph，端点类别必须正好是该边类别声明的 from_class 与 to_class。端点只在当前 graph 内查找，不在其中时返回 CONSTRAINT_VIOLATION，端点是另一个 graph 或 tree 的节点也按不存在处理。这两项与多重边唯一性都在本次调用时校验，规则见下面的提交与约束。edge_class 未在当前 graph 声明时返回 INVALID_STRUCTURE。
 
 端点类别不符与端点不存在同样返回 CONSTRAINT_VIOLATION，但在 details 里占不同的字段。类别不符的来源是 schema 声明，它在 reason 的取值集合里占一个值；端点不存在是一条内置检查，不进那个集合，由 details 的 constraint_id 返回 wm.edge_endpoints_exist。两个字段都是必返的，见 [WmError](06-errors.md) 的 details 白名单。
 
@@ -119,7 +119,7 @@ const result = await incidentGraph.delete_edge("edge-1");
 
 **输入类型**：node_id: string；options?: object，可含 direction、edge_classes、node_classes、include 和 limit。
 
-**参数约束**：direction 取 out、in 或 both。edge_classes 与 node_classes 取当前 graph 内已声明的类别名，它们是查询过滤器而不是 schema 字段，未声明的名字返回 INVALID_ARGUMENT。include 的 nodes 与 edges 默认都是 true。
+**参数约束**：direction 取 out、in 或 both。edge_classes 与 node_classes 是查询过滤器而不是 schema 字段，按当前 graph 内的类别名匹配。SDK 只检查它们是非空字符串组成的数组，不核对名字是否已声明，未声明的名字匹配不到任何边或节点。include 的 nodes 与 edges 默认都是 true。
 
 **返回值类型**：Promise<[BPage](05-elements.md)>，items 的元素是 [BNeighborItem](05-elements.md)。
 
@@ -158,9 +158,9 @@ filter 按 id、node_class 或 edge_class、以及已声明属性做精确匹配
 
 ## 集合归属与类别定位
 
-集合名绑在句柄上，业务代码不重复传入它；它只用于 SDK 本地寻址，不是工具参数。SDK 再校验集合与类别，不按类别名推断集合。
+集合名绑在句柄上，业务代码不重复传入它；它只用于 SDK 本地寻址，不作为调用参数传给宿主。SDK 再校验集合与类别，不按类别名推断集合。
 
-节点类别只在当前 graph 的声明中查找，其他 graph 或 tree 声明了同名类别不使本次写入有效。边的两个端点必须属于所选 graph。邻接查询同样只在句柄指定的 graph 内执行：SDK 校验 node_id 属于该 graph，不因节点 id 在实例内唯一而自动切换集合。所选集合不是 graph，或 node_id 属于另一个集合时返回 INVALID_STRUCTURE。
+节点类别只在当前 graph 的声明中查找，其他 graph 或 tree 声明了同名类别不使本次写入有效。边的两个端点必须属于所选 graph，属于另一个集合的端点按不存在处理。邻接查询同样只在句柄指定的 graph 内执行，不因节点 id 在实例内唯一而自动切换集合：node_id 不在该 graph 中时，包括属于另一个集合，返回空结果，不报错。
 
 节点 id 的唯一性作用域是整个实例，覆盖该实例的全部 graph 与 tree；边 id 另用一个实例级空间。
 
@@ -174,10 +174,10 @@ filter 按 id、node_class 或 edge_class、以及已声明属性做精确匹配
 
 删除要求目标存在，删一个不存在的目标返回 NOT_FOUND。add_node 遇到已存在的 id 返回 STRUCTURE_CONFLICT。
 
-更换一个元素的类别没有专门动作：node_class 不在 update 的作用范围内，要换类别需要先删再建。这两步不是原子的 —— 放进一个 batch 能让中间状态不被写回，但 batch 本身不回滚，中途失败时影子状态停在半程。删之前还要先处理它的关联边：删节点不级联删边，留下关联边就会被拒绝。
+更换一个元素的类别没有专门动作：node_class 不在 update 的作用范围内，要换类别需要先删再建。这两步不是原子的 —— 放进一个 batch 能让中间状态不被写回；batch 中途失败时整批不提交，句柄停止写入，见[提交点](01-memory.md#提交点)。删之前还要先处理它的关联边：删节点不级联删边，留下关联边就会被拒绝。
 
 ## 相关文档
 
-- [声明、登记与句柄](01-memory.md)：集合声明、登记与载入、句柄，以及默认序与结果规模。
+- [声明、登记与句柄](01-memory.md)：集合声明、登记与载入、句柄、作用域与保存、直接调用 memory 接口，以及默认序与结果规模。
 - [BNode、BEdge 与读写返回类型](05-elements.md)：构造类型、写方法返回值和读结果体。
 - [WmError](06-errors.md)：异常类层级、错误码和捕获方式。
