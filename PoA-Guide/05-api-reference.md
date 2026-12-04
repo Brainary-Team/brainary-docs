@@ -46,9 +46,20 @@ Agent、AgentSession、AgentResult、AgentStatus、InterruptResult、CloseResult
 | [Working Memory 元素与返回类型](05-api-reference/10-working-memory/05-elements.md) | BNode、BEdge、BPage 和三个项类型 |
 | [Working Memory 异常](05-api-reference/10-working-memory/06-errors.md) | WmError、WmUsageError、WmRequestError、WmTransportError 和错误码 |
 
-### Episodic Memory（设计预览）
+### Episodic Memory
 
-[Episodic Memory](05-api-reference/11-episodic-memory.md) 介绍情景记录与 Working Memory 的关系，以及七个 operator 的设计职责。目前没有可调用的 PoA API。
+[Episodic Memory](05-api-reference/11-episodic-memory.md) 介绍 EM 与 Working Memory 的关系、`WM.notice`、`WM.associate`、`WM.reflect`、EM document、Episode Graph 和 Memory API 存储协议。
+
+| 文件 | 内容 |
+| --- | --- |
+| [快速开始](05-api-reference/11-episodic-memory/00-quickstart.md) | 从 WM 快照开始完成 notice、associate 和 reflect |
+| [WM.notice](05-api-reference/11-episodic-memory/01-notice.md) | 情景生产、Diff、semantic Delta、图片、评分和 `em.data` |
+| [WM.associate](05-api-reference/11-episodic-memory/02-associate.md) | 关系建立、候选召回、关系扩展和 evidence |
+| [WM.reflect](05-api-reference/11-episodic-memory/03-reflect.md) | 反馈输入、评分更新和幂等行为 |
+| [EM document](05-api-reference/11-episodic-memory/04-document.md) | Delta、Episode node、Relation edge 和完整 JSON 结构 |
+| [Memory API 存储协议](05-api-reference/11-episodic-memory/05-memory-api.md) | Rust 宿主提供的 EM Schema、document 和 snapshot 操作 |
+| [错误处理](05-api-reference/11-episodic-memory/06-errors.md) | SDK 和 Memory API 错误码、details 与处理方式 |
+| [完整示例](05-api-reference/11-episodic-memory/07-examples.md) | 两个以上 Episode、关系边、反馈和最终 document |
 
 ## 类型索引
 
@@ -82,6 +93,9 @@ Agent、AgentSession、AgentResult、AgentStatus、InterruptResult、CloseResult
 | PoaApiError、PoaApiErrorCode | [PoaApiError](05-api-reference/08-global.md#poaapierror) |
 | JsonReply | [helper](05-api-reference/09-helper.md) |
 | PoA、Kind、KindValue、RegisteredPoA | [PoA](05-api-reference/12-poa.md) |
+| WM、SenseInput、SenseOutput | [WM.notice](05-api-reference/11-episodic-memory/01-notice.md) |
+| AssociateInput、AssociateOutput、AssociateEpisode、AssociateEvidence | [WM.associate](05-api-reference/11-episodic-memory/02-associate.md) |
+| ReflectInput、ReflectItem、ReflectOutput、ReflectAdjustment | [WM.reflect](05-api-reference/11-episodic-memory/03-reflect.md) |
 | BGraph | [BGraph](05-api-reference/10-working-memory/02-bgraph.md) |
 | BTree | [BTree](05-api-reference/10-working-memory/03-btree.md) |
 | BList、BMap | [BList 与 BMap](05-api-reference/10-working-memory/04-blist-bmap.md) |

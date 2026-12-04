@@ -1,51 +1,53 @@
 # Episodic Memory
 
-Episodic Memory 用于记录 Agent 在任务中的观察、行动和结果，供后续任务检索。本文介绍它与 Working Memory 的关系，以及七个 operator 各自负责的工作。当前没有可调用的 PoA API。
+Episodic Memory（EM）记录 PoA 在任务中观察到的状态变化、生成的情景、情景之间的关系，以及情景当前的评分。EM 由 `@brainary/poa-sdk` 管理，PoA 使用三个公开入口完成情景生产、关联召回和反馈更新。
 
----
+当前版本的情景来源只有 Working Memory（WM）快照。DMN 和独立的场景环境信息不参与情景生产。SDK 读取相邻 WM 快照，用纯代码逻辑生成 Delta 和 Episode，再把它们写入当前 Thread 的一份 EM document。
 
-## 1. 一段经历要留下什么
+```text
+WM snapshot pair
+    └── Delta
+          └── Episode node
+                └── Graph edges
+```
 
-一次登录失败的排查可能经历重试、发现凭证过期、更新凭证和重新登录。只保存最后的“登录成功”，下一次遇到同类问题时就无法解释此前的重试为何失败。经历记录需要保存观察、行动、反馈和状态变化，以及各步之间的先后与关联。
+## 公开接口
 
-Working Memory 保存当前 Run 的结构化状态。Episodic Memory 需要把多个时点的 WM 状态组织成一段经历，并补充观察、行动和反馈等信息。Working Memory 的每次提交都记录为快照并保留最近若干个，程序可以读回当前数据和较早的快照，但不能单独生成 Episodic Memory 记录。
+| 接口 | 用途 |
+| --- | --- |
+| `WM.notice` | 从 WM 快照生产 Delta 和 Episode，计算重要性并写入 EM |
+| `WM.associate` | 建立 Episode 之间的关系，筛选候选并返回关系证据 |
+| `WM.reflect` | 根据反馈更新 Episode 当前评分，并处理重复反馈 |
 
----
+七个内部阶段 `sense`、`link`、`activate`、`remind`、`contextualize`、`act` 和 `consolidate` 由 SDK 内部编排，不作为 PoA 公共运行时接口暴露。
 
-## 2. 七个 operator 分别做什么
+## 文档索引
 
-七个 operator 的职责如下，调用顺序由上层逻辑决定。
+| 文件 | 内容 |
+| --- | --- |
+| [快速开始](11-episodic-memory/00-quickstart.md) | 从 WM 快照开始完成 notice、associate 和 reflect |
+| [WM.notice](11-episodic-memory/01-notice.md) | 情景生产、Diff、semantic Delta、图片、评分和 `em.data` |
+| [WM.associate](11-episodic-memory/02-associate.md) | 关系建立、候选召回、关系扩展和 evidence |
+| [WM.reflect](11-episodic-memory/03-reflect.md) | 反馈输入、评分更新和幂等行为 |
+| [EM document](11-episodic-memory/04-document.md) | Delta、Episode node、Relation edge 和完整 JSON 结构 |
+| [Memory API 存储协议](11-episodic-memory/05-memory-api.md) | Rust 宿主提供的 EM Schema、document 和 snapshot 操作 |
+| [错误处理](11-episodic-memory/06-errors.md) | SDK 和 Memory API 错误码、details 与处理方式 |
+| [完整示例](11-episodic-memory/07-examples.md) | 两个以上 Episode、关系边、反馈和最终 document |
 
-上层的元认知模块决定何时调用它们、采用什么方法，以及各自使用的计算和存储预算。
+## 与 Working Memory 的关系
 
-### `sense`
+Working Memory 保存当前 Run 的业务状态。WM 的写入会产生带有 `snapshot_seq` 的快照，EM 通过当前 Thread 读取这些快照。WM 的集合声明、登记、载入和写入方式见 [Working Memory 快速开始](10-working-memory/00-quickstart.md) 与 [声明、登记与句柄](10-working-memory/01-memory.md)。
 
-从交互和环境观测中识别一段经历，提取内容与时间等线索，并判断是否值得保留。
+EM 复用 WM SDK 的 `BNode` 和 `BEdge` wire format。它不创建 Path 表、独立 Feedback 表或评分历史表。`path_id` 只在 `WM.associate` 返回的 evidence 中表示本次关系扩展轨迹。
 
-### `link`
+## 作用域
 
-为新旧经历建立先后、步骤间的因果、互补或冲突关系；新信息推翻旧信息时，保留更正关系。
+| 内容 | 作用域 |
+| --- | --- |
+| WM document | 当前 Run |
+| EM document | 当前 Thread |
+| EM Schema | 当前 Thread |
+| `WM.notice` 的 `goal` | 当前一次调用 |
+| `path_id` | 当前一次 `WM.associate` 返回结果 |
 
-### `activate`
-
-判断当前 Working Memory 是否足够；需要回忆时，决定只做相似内容检索，还是沿某类关联继续查找。
-
-### `remind`
-
-按 `activate` 选定的方式找回相关经历，沿关联路径带出前置步骤或后续更正，在检索预算内选出有用的经历链。
-
-### `contextualize`
-
-把找回的经历按原有顺序，与当前任务状态和已发生的交互合并，作为下一步决策的上下文；必要时参考长期知识。
-
-### `act`
-
-根据当前上下文生成并执行回复或行动，检查执行条件，并收集结果与反馈。
-
-### `consolidate`
-
-根据反馈修订经历及其关联，处理新旧信息冲突，并按需要提炼可复用知识或遗忘低价值内容。
-
-## 3. 当前的接入边界
-
-七个 operator 尚无调用入口，也没有稳定的输入输出定义。
+同一 Thread 的多个 Run 共享一份 EM document。不同 Thread 不能读取或修改彼此的 EM。
