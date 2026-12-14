@@ -30,24 +30,38 @@ if (POA_INPUT.dry_run) {
 
 ### Logger
 
-**作用**：记录开发者日志，分 debug、info、warn、error 四个级别。日志随会话保存，在 CLI 和 TUI 中显示，不进入程序输出和模型上下文。
+**作用**：记录开发者日志，分 debug、info、warn、error 四个级别。日志随[会话记录](../02-configuration.md#会话记录)保存，并以 `poa/log` 通知发给 app-server 的客户端，不进入程序输出和模型上下文。
 
 ~~~ts
 interface Logger {
-  debug(message: string, data?: unknown): void;
-  info(message: string, data?: unknown): void;
-  warn(message: string, data?: unknown): void;
-  error(message: string, data?: unknown): void;
+  debug(message: string, data?: unknown): Promise<LogWriteResult>;
+  info(message: string, data?: unknown): Promise<LogWriteResult>;
+  warn(message: string, data?: unknown): Promise<LogWriteResult>;
+  error(message: string, data?: unknown): Promise<LogWriteResult>;
 }
 
 type LogLevel = "debug" | "info" | "warn" | "error";
+
+interface LogWriteResult {
+  recorded: boolean;
+  data_truncated_bytes: number | null;
+  budget_exhausted: boolean;
+}
 ~~~
 
 **输入类型**：message: string，必填；data?: unknown，可选，须能被 JSON 序列化。
 
-**返回值类型**：void。Logger.error 只记录日志，不抛出异常。
+**返回值类型**：Promise<LogWriteResult>，Brainary 对这条日志的处理结果。可以不 await：不 await 的日志同样在程序结束前发出，出错时也不会使程序失败。
 
-**异常**：message 不是字符串，或 data 不能被 JSON 序列化时抛出异常。
+| 字段 | 说明 |
+| --- | --- |
+| recorded | 是否已保存并发出。超过[日志上限](../02-configuration.md#日志上限)、同时等待发送的日志过多或发送超时时为 false，这条日志被丢弃 |
+| data_truncated_bytes | data 超过单条上限时为它的字节数，这时日志中的 data 为 null；没有超过时为 null |
+| budget_exhausted | 本次运行的日志已达到条数或字节数上限，这条和之后的日志都被丢弃 |
+
+message 超过单条上限时被截断，末尾加上 `… [truncated]`。
+
+**异常**：await 时，message 不是字符串，或 data 不能被 JSON 序列化，抛出 [PoaApiError](#poaapierror)，code 为 INVALID_ARGUMENT。
 
 **示例**：
 
@@ -58,6 +72,11 @@ try {
   JSON.parse(raw);
 } catch (error) {
   Logger.error("解析失败", { error: String(error) });
+}
+
+const logged = await Logger.debug("模型回复", reply);
+if (logged.data_truncated_bytes !== null) {
+  Logger.debug("模型回复过大，只记录长度", { bytes: logged.data_truncated_bytes });
 }
 ~~~
 
@@ -184,7 +203,7 @@ SessionUsageBreakdown 的字段：
 
 ### PoaApiError
 
-**作用**：Brainary 拒绝 get_usage 的调用时抛出。按 code 判断原因，details 是附带的信息。
+**作用**：Brainary 拒绝 get_usage 或 Logger 的调用时抛出。按 code 判断原因，details 是附带的信息。
 
 **类型定义**：
 
@@ -207,7 +226,7 @@ type PoaApiErrorCode =
 
 | code | 原因 |
 | --- | --- |
-| INVALID_ARGUMENT | 参数不合法，例如 path 不是合法的 agent 路径 |
+| INVALID_ARGUMENT | 参数不合法，例如 path 不是合法的 agent 路径，或日志的 data 不能被 JSON 序列化 |
 | UNKNOWN_API | 当前的 Brainary 不支持这个调用 |
 | NOT_A_POA_PROGRAM | 调用方不是 PoA 程序 |
 | THREAD_NOT_FOUND | 会话不存在、已关闭，或不在统计范围内 |

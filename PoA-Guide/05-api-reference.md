@@ -86,7 +86,7 @@ Agent、AgentSession、AgentResult、AgentStatus、InterruptResult、CloseResult
 | ImageInput、ImageContent、AudioInput、AudioContent | [IO](05-api-reference/07-io.md) |
 | AskQuestionOption、AskQuestion、AskRequest | [AskRequest 类型](05-api-reference/07-io.md#askrequest-类型) |
 | AskAnswer、AskResult | [AskResult 类型](05-api-reference/07-io.md#askresult-类型) |
-| Logger、LogLevel | [Logger](05-api-reference/08-global.md#logger) |
+| Logger、LogLevel、LogWriteResult | [Logger](05-api-reference/08-global.md#logger) |
 | UsageTarget | [get_usage](05-api-reference/08-global.md#get_usagetarget) |
 | TokenUsage | [TokenUsage](05-api-reference/08-global.md#tokenusage) |
 | UsageSnapshot、UsageTotal、ExitedUsageSnapshot、SessionUsageBreakdown | [UsageSnapshot](05-api-reference/08-global.md#usagesnapshot) |
