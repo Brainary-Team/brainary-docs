@@ -58,7 +58,7 @@ class WM {
 | `episode_id` | `string \| undefined` | 不指定起点 | 指定关系扩展的起点。ID 不属于当前 Thread 时返回 `SCOPE_VIOLATION`。 |
 | `relation_types` | `RelationType[] \| undefined` | 四种关系全部启用 | 限制 link 和 remind 使用的关系类型。 |
 | `direction` | `"outgoing" \| "incoming" \| "both"` | `both` | 控制从起点向外、向内或双向扩展。 |
-| `limit` | `number \| undefined` | `64` | 非负安全整数，最大值为 `256`。同时限制 Episode 和 evidence 返回数量。 |
+| `limit` | `number \| undefined` | `64` | 非负安全整数，最大值为 `256`。指定 episode_id 时种子不占名额；证据最多 limit 条。 |
 
 ### 输出字段
 
@@ -136,7 +136,7 @@ WM.associate
 2. `created_at_ms` 降序
 3. `episode_id` 字典序升序
 
-候选数量由 `limit` 裁剪。
+候选数量按以下预算裁剪。
 
 ### remind
 
@@ -154,7 +154,13 @@ WM.associate
 
 - 按 Episode ID 去重。
 - 按 score、创建时间和 ID 排序。
-- 按 `limit` 裁剪 Episode 和 evidence。
+`contextualize` 先确定返回哪些 Episode，再为它们选择证据：
+
+1. **指定 `episode_id`**：种子始终排第一，不占邻居预算。其余节点按 `order` 排序后最多取 `limit` 个。`limit: 3` 最多返回 4 个 Episode；`limit: 0` 只返回种子，`evidence` 为空。
+2. **未指定 `episode_id`**：直接命中和扩展节点共用 `limit` 个名额。仅靠扩展入选的节点必须至少有一个入选的直接命中与它相连。若所有来源均落选，则移除该节点，按排名用直接命中或已有入选来源的候选补位。
+3. **选择证据**：仅保留两端均入选且符合方向和关系类型的边，按真实边 ID 去重。按邻居排名分组，组内按稳定 ID 排序。先为每个纯扩展邻居选一条，再用剩余预算补充其他边，总数不超过 `limit`。同一对节点的历史边不一定全部返回。
+
+用 `source_episode_id` 和 `target_episode_id` 查找对应 Episode，**不要按数组下标配对**。即使沿 `incoming` 反向扩展，证据也保留原始有向端点。直接命中可以没有证据。
 - 为每条 evidence 生成 `path_id`。
 - 补充关系两端的 Delta 内容，形成 bounded evidence。
 

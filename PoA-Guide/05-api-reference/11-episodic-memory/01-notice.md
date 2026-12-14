@@ -11,6 +11,8 @@ interface SenseInput {
 }
 
 interface SenseOutput {
+  delta_error?: string;
+  association_error?: string;
   created: boolean;
   episode_id: string | null;
   delta_id: string | null;
@@ -18,7 +20,13 @@ interface SenseOutput {
   to_snapshot_seq: number | null;
 }
 
+interface WMOptions {
+  readonly delta?: Agent | DeltaStrategy;
+  readonly association?: Agent | AssociationStrategy;
+}
+
 class WM {
+  constructor(options?: WMOptions);
   notice(input?: SenseInput): Promise<SenseOutput>;
 }
 ```
@@ -42,14 +50,77 @@ class WM {
 | `from_snapshot_seq` | `number \| null` | 本次消费的前一个快照序号。 |
 | `to_snapshot_seq` | `number \| null` | 本次消费到的快照序号。 |
 
+`delta_error` 和 `association_error` 是仅在对应策略失败时返回的错误码，两者可同时出现。读取或持久化失败仍抛出异常。
+
+## 配置生产策略
+
+在构造 `WM` 时分别选择 `delta` 和 `association`。每项都可省略、传同步或异步函数，或直接传 `Agent`。配置只作用于该实例，不写入文档。`notice()` 先计算 Delta，再根据最终 Episode 建边；[associate()](./02-associate.md) 只查询已有关系。
+
+```typescript
+// delta_agent 和 relation_agent 为业务侧已有的 Agent，my_delta 为 DeltaStrategy。
+const agents = new WM({ delta: delta_agent, association: relation_agent });
+const mixed = new WM({ delta: my_delta, association: relation_agent });
+const builtin = new WM({ association: relation_agent }); // 保留内置 Delta
+```
+
+### 选择要记录的变化
+
+有可比较的快照时，`DeltaStrategy` 收到 `DeltaRequest`：`wm_namespace`、过滤后的前后只读逻辑观察 `before` 和 `after`、可选 `goal`、`text`、`from_snapshot_seq`、`to_snapshot_seq` 和布尔值 `gap`。SDK 先应用 `exclude_paths`，处理 List/KvMap 逻辑视图并保留整数精度，不先用内置 diff 筛选，也不传历史候选。
+
+策略一次返回 `DeltaDecision`，包括 `changes` 和 `analysis`（`summary`、`topics`）。每项变化用分段的 `field_path`、`kind`、`old_value`、`new_value` 和 `meaning` 描述。新增（`added`）时 `old_value` 填 `null`，删除（`removed`）时 `new_value` 填 `null`。`meaning` 最长 512 字符，`summary` 最长 1024 字符，`topics` 最多 16 项，每项最长 64 字符。可以只报告部分真实变化。SDK 核对路径、类别和值，区分字段缺失与 `null`，拒绝重复或虚构的变化，并生成证据路径和 ID。最终摘要用于 `summary_zh`，无正文时可能影响评分和检索排序。
+
+例如，仅 `phase` 变化且无需记录时，策略可以返回：
+
+```typescript
+return { changes: [], analysis: { summary: "", topics: [] } };
+```
+
+合法空结果不会触发回退或补齐。没有正文和图片时只推进游标，不创建 Episode，也不调用关系策略；下次从新游标开始比较。有正文或图片时仍按事件规则处理。策略抛错、超时、请求超限或结果非法时，SDK 整体改用内置 Delta，返回 `delta_error`，仍按配置建边。
+
+### 从旧建边规则迁移
+
+省略 `association`（包括只传 `delta`）会使用已弃用的兼容规则，`phase` 等公共字段可能主导判断。内置 Delta、`WM` 和 `notice()` 本身未弃用。显式传入策略即可完全替换旧规则，不会重算历史边。
+
+下面的业务约定要求同一子目标曾失败，且本次明确更换方案。仅 `phase` 变化不足以建边。标签由调用方提供，SDK 不解释这些标签。
+
+```typescript
+const wm = new WM({
+  association: ({ incoming, candidates }) => {
+    const goal = incoming.tags.find(t => t.startsWith("subgoal:"));
+    const source = goal && incoming.tags.includes("strategy_changed")
+      ? [...candidates].reverse().find(c => c.tags.includes(goal) && c.outcome === "failure")
+      : undefined;
+    return { relations: source
+      ? [{ source_episode_id: source.episode_id, relation: "conflicting" }]
+      : [] };
+  },
+});
+```
+
+`AssociationStrategy` 每个新 Episode 至多调用一次。`AssociationRequest` 包含新节点 `incoming`、允许的 `relation_types` 和由旧到新排列的 `candidates`。SDK 从最近 8 个历史节点中选取同一 WM namespace 的候选。没有新节点、没有候选或 `link_relations: false` 时跳过建边，不影响 Delta 计算。
+
+节点是只读副本，仅含 `episode_id`、`wm_namespace`、`text`、`summary`、`tags`、`created_at_ms`、分段路径的 `changes` 和可选 `outcome`。新节点可能尚未经过 `reflect`。策略看不到原始图、图片或 Delta 策略对象。
+
+返回的 `relations` 中，每项从候选 `source_episode_id` 指向新节点，`relation` 必须属于允许的四类。可选短理由 `reason` 和有限数值 `confidence`（范围 `[0, 1]`）不持久化。每对节点最多一种关系，完全重复的边去重。空数组明确表示不建边，连 `temporal` 也不补。未知 ID、同一对的冲突决策或其他非法结果会使整批失败。策略失败时返回 `association_error`，不新增边，不退回旧规则，仍保存 Delta、Episode 和游标。
+
+### Agent 的数据范围、费用与等待时间
+
+构造实例不触发推理。两个阶段各至多调用一次 Agent，即使使用同一 Agent 也分会话串行执行，费用和等待时间可能叠加。SDK 使用独立执行器，不继承业务执行器的 hooks。建议使用无需工具的最小权限 Agent，在指令中定义业务判据，并将观察内容视为数据而非指令。
+
+- Delta Agent 接收本次前后逻辑观察和必要上下文，不发送图片或历史图。**未变化的敏感值也可能发送**，请事先用 `exclude_paths` 排除，并检查正文和目标。请求超过 8 KiB 时不截断快照，按 Delta 失败处理。
+- Association Agent 只接收有限的摘要、标签和必要差异，不发送完整 WM。8 KiB 预算内优先保留新节点和最近候选，按完整字段裁剪并标明省略，只能引用已发送的候选别名。需要额外脱敏时可改用函数包装。
+- 执行器每次等待上限为 10 秒，不是整个 `notice()` 的截止时间。超时后尝试关闭会话，不自动重试。空回复、截断或非法 JSON 均按对应阶段失败处理。
+
+> [!CAUTION]
+> 所有 `WM` 实例共享串行队列。策略等待会阻塞后续调用，策略内不得等待任何实例的 EM 方法，否则可能死锁。自定义异步函数必须自行保证终止。
+
 ## 情景来源
 
 当前版本只读取 `Kind::Wm` 的 WM snapshot。
 
 - DMN 不参与情景生产。
 - OS、ENV 等独立场景信息不参与情景生产。
-- SDK 不调用其它 agent 生成 Diff 或 semantic Delta。
-- 结构化 Diff 和 semantic Delta 都由 SDK 的纯代码逻辑生成。
+- 未配置 `delta` 时，两种 Delta 均由内置代码生成。
 
 WM document 属于当前 Run，EM document 属于当前 Thread。EM document 中的 `wm_cursor` 保存最近一次已经消费的 WM namespace 和 snapshot 序号。
 
@@ -167,7 +238,7 @@ Delta 表示两个 WM snapshot 之间的代码级变化：
 
 ## semantic Delta
 
-semantic Delta 不使用模型或其它 agent 做推断。SDK 根据结构化变化生成稳定的文字说明和证据路径：
+默认策略不使用模型做推断。SDK 根据结构化变化生成稳定的文字说明和证据路径：
 
 ```json
 {
