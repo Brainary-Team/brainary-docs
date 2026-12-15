@@ -1,363 +1,99 @@
 # 完整示例
 
-本示例使用一个配送处理场景，连续写入三个 WM 状态，生成两个 Episode，再建立关系、执行召回和提交反馈。
+## 函数策略：只关联同一次登录流程
 
-## 1. 三个 WM 状态
-
-业务先写入以下三个相邻 WM snapshot。WM 的写入方式见 [Working Memory 快速开始](../10-working-memory/00-quickstart.md)。
-
-### Snapshot 1
-
-```json
-{
-  "status": "waiting",
-  "retry_count": 0,
-  "requirement": "两小时内送达"
-}
-```
-
-### Snapshot 2
-
-```json
-{
-  "status": "processing",
-  "retry_count": 1,
-  "requirement": "两小时内送达"
-}
-```
-
-### Snapshot 3
-
-```json
-{
-  "status": "completed",
-  "retry_count": 1,
-  "requirement": "两小时内送达，并在到达前电话联系"
-}
-```
-
-## 2. 第一次 notice
+不需要模型。先在新 Run 中写入一份[工作记忆](../10-working-memory/00-quickstart.md)作为基线。将业务写入函数传给 `record_login`，每次调用它都应写入并等待一个新的 WM 快照。示例假定当前 Run 只有一次登录流程。
 
 ```typescript
-import { WM, text } from "@brainary/poa-sdk";
+import { WM } from "@brainary/poa-sdk";
 
-const em = new WM();
-
-const first = await em.notice({
-  goal: "处理配送延迟",
-});
-
-text(first);
-```
-
-返回：
-
-```json
-{
-  "created": true,
-  "episode_id": "episode-run-001-2",
-  "delta_id": "delta-run-001-2",
-  "from_snapshot_seq": 1,
-  "to_snapshot_seq": 2
-}
-```
-
-此次调用消费 Snapshot 1 和 Snapshot 2，并生成第一条 Delta 和 Episode。
-
-## 3. 第二次 notice
-
-```typescript
-const second = await em.notice({
-  goal: "处理配送延迟",
-});
-
-text(second);
-```
-
-返回：
-
-```json
-{
-  "created": true,
-  "episode_id": "episode-run-001-3",
-  "delta_id": "delta-run-001-3",
-  "from_snapshot_seq": 2,
-  "to_snapshot_seq": 3
-}
-```
-
-此次调用消费 Snapshot 2 和 Snapshot 3，并生成第二条 Delta 和 Episode。
-
-第二个 Episode 的 Delta 可能包含：
-
-```json
-{
-  "schema_version": 1,
-  "changes": [
-    {
-      "kind": "changed",
-      "field_path": ["status"],
-      "old_value": "processing",
-      "new_value": "completed"
+export async function record_login(write_phase: (phase: string) => Promise<void>) {
+  const wm = new WM({
+    association: ({ incoming, candidates }) => {
+      const failed = candidates.find(item => item.tags.includes("login-failed"));
+      if (!failed || !incoming.tags.includes("login-retry")) {
+        return { relations: [] };
+      }
+      return { relations: [{
+        source_episode_id: failed.episode_id,
+        relation: "procedural",
+        reason: "登录失败后重试",
+      }] };
     },
-    {
-      "kind": "supplemented",
-      "field_path": ["requirement"],
-      "old_value": "两小时内送达",
-      "new_value": "两小时内送达，并在到达前电话联系"
-    }
-  ]
+  });
+  await wm.notice(); // 消费初始快照
+  await write_phase("failed");
+  const failure = await wm.notice({ text: "登录失败", tags: ["login-failed"] });
+  await write_phase("download");
+  const download = await wm.notice({ text: "下载帮助文档", tags: ["download"] });
+  await write_phase("retry");
+  const retry = await wm.notice({ text: "重新登录", tags: ["login-retry"] });
+  if (!retry.episode_id) return { failure, download, retry };
+
+  const recall = await wm.associate({
+    episode_id: retry.episode_id, direction: "incoming",
+    relation_types: ["procedural"], limit: 3,
+  });
+  const evidence = recall.evidence.filter(edge =>
+    edge.source_episode_id === failure.episode_id &&
+    edge.target_episode_id === retry.episode_id);
+  return { failure, download, retry, recall, evidence };
 }
 ```
 
-## 4. associate 建立关系和召回
+省略 `delta` 使用内置差异计算。即使三个快照都改变了 `phase`，下载事件也只记节点，不连边。重试的 `notice` 创建从失败到重试的边，`em.data` 的 `episode_created` 通知在 `relation_ids` 中带回边 ID。[associate](02-associate.md) 只读，不再发建边通知。种子不占三个邻居的名额，本例只有一个匹配邻居。证据按两个端点匹配，不能按节点数组下标取。
+
+业务确认重试有帮助后再提交反馈；相同反馈 ID 的立即重试不会再次加分或再次发出 `feedback_applied`。
 
 ```typescript
-const associated = await em.associate({
-  episode_id: first.episode_id,
-  relation_types: ["procedural", "temporal"],
-  direction: "outgoing",
-  limit: 8,
-});
+import { WM } from "@brainary/poa-sdk";
 
-text(associated);
-```
-
-Graph 中可以出现：
-
-```json
-{
-  "nodes": [
-    {
-      "id": "episode-run-001-2",
-      "node_class": "Episode",
-      "props": {
-        "delta_id": "delta-run-001-2",
-        "score": 0.8
-      }
-    },
-    {
-      "id": "episode-run-001-3",
-      "node_class": "Episode",
-      "props": {
-        "delta_id": "delta-run-001-3",
-        "score": 0.85
-      }
-    }
-  ],
-  "edges": [
-    {
-      "id": "em-relation-episode-run-001-2:episode-run-001-3:procedural",
-      "edge_class": "procedural",
-      "from_id": "episode-run-001-2",
-      "to_id": "episode-run-001-3",
-      "props": {
-        "evidence": {
-          "source_delta_id": "delta-run-001-2",
-          "target_delta_id": "delta-run-001-3",
-          "source_field_paths": [["status"]],
-          "target_field_paths": [["status"]]
-        }
-      }
-    }
-  ]
+export function mark_helpful(wm: WM, episode_id: string) {
+  return wm.reflect({ episode_id, feedback_id: `helpful-${episode_id}`, result: "helpful" });
 }
 ```
 
-返回的 evidence 使用临时 `path_id`：
+## 空 Delta：不记录阶段切换
 
-```json
-{
-  "episodes": [
-    {
-      "episode_id": "episode-run-001-3",
-      "delta_id": "delta-run-001-3",
-      "text": "两小时内送达，并在到达前电话联系",
-      "caption": "",
-      "images": [],
-      "importance": 0.85,
-      "score": 0.85,
-      "created_at_ms": 1764560000000,
-      "episode_json": {}
-    }
-  ],
-  "evidence": [
-    {
-      "path_id": "path-em-relation-episode-run-001-2:episode-run-001-3:procedural",
-      "relation_id": "em-relation-episode-run-001-2:episode-run-001-3:procedural",
-      "source_episode_id": "episode-run-001-2",
-      "target_episode_id": "episode-run-001-3",
-      "relation": "procedural",
-      "evidence": {}
-    }
-  ]
-}
-```
-
-## 5. reflect 更新评分
+如果只关心显式正文或图片，可以主动忽略所有结构变化。下面的函数在已有基线、仅 `phase` 变化后调用。
 
 ```typescript
-const feedback = await em.reflect({
-  episode_id: second.episode_id,
-  feedback_id: "feedback-delivery-001",
-  result: "helpful",
-});
+import { WM } from "@brainary/poa-sdk";
 
-text(feedback);
-```
-
-返回：
-
-```json
-{
-  "updated": true,
-  "adjustments": [
-    {
-      "episode_id": "episode-run-001-3",
-      "feedback_id": "feedback-delivery-001",
-      "score": 0.95,
-      "score_updated_at_ms": 1764560000100,
-      "idempotent": false
-    }
-  ]
+export async function skip_phase() {
+  const wm = new WM({
+    delta: async () => ({ changes: [], analysis: { summary: "", topics: [] } }),
+    association: () => ({ relations: [] }),
+  });
+  return wm.notice();
 }
 ```
 
-重复提交：
+此时 `created` 为 `false`，两个 ID 均为 `null`，只发 `cursor_advanced`。若在消费同一变化前改用 `wm.notice({ text: "用户确认重试" })`，则创建事件但不建边。已消费后补调不会重新处理同一快照。若只想跳过单次建边，用 `link_relations: false`，Delta 仍会执行。
+
+## 混合策略与双 Agent
+
+直接传入业务已配置的 Agent。以下两种配置任选一种，不要用两个实例重复消费相同快照。
 
 ```typescript
-const repeated = await em.reflect({
-  episode_id: second.episode_id,
-  feedback_id: "feedback-delivery-001",
-  result: "helpful",
-});
+import { WM, type Agent } from "@brainary/poa-sdk";
 
-text(repeated);
-```
+export function mixed(delta: Agent) {
+  return new WM({ delta, association: () => ({ relations: [] }) });
+}
 
-返回：
-
-```json
-{
-  "updated": false,
-  "adjustments": [
-    {
-      "episode_id": "episode-run-001-3",
-      "feedback_id": "feedback-delivery-001",
-      "score": 0.95,
-      "score_updated_at_ms": 1764560000100,
-      "idempotent": true
-    }
-  ]
+export function dual(delta: Agent, association: Agent) {
+  return new WM({ delta, association });
 }
 ```
 
-## 6. em.data 事件顺序
+双 Agent 分临时会话串行执行，每阶段至多一次。没有事件或候选时不调用建边 Agent。Delta 的前后观察可能包含未变化的敏感字段，应在写入 WM 前脱敏。策略内部不要等待同一队列上的 EM 操作，否则可能相互等待。
 
-一次完整流程可能产生以下事件：
+分别检查 `delta_error` 和 `association_error`，两者可能同时出现。前者表示回退内置 Delta，后者表示本批不建边。请求大小、超时及存储异常见[错误处理](06-errors.md)。
 
-```json
-[
-  {
-    "topic": "em.data",
-    "operation": "notice",
-    "change": "episode_created",
-    "delta_ids": ["delta-run-001-2"],
-    "episode_ids": ["episode-run-001-2"]
-  },
-  {
-    "topic": "em.data",
-    "operation": "notice",
-    "change": "episode_created",
-    "delta_ids": ["delta-run-001-3"],
-    "episode_ids": ["episode-run-001-3"]
-  },
-  {
-    "topic": "em.data",
-    "operation": "associate",
-    "change": "relations_added",
-    "relation_ids": ["em-relation-episode-run-001-2:episode-run-001-3:procedural"]
-  },
-  {
-    "topic": "em.data",
-    "operation": "reflect",
-    "change": "feedback_applied",
-    "episode_ids": ["episode-run-001-3"]
-  }
-]
-```
+## 迁移旧调用
 
-重复反馈不会再产生 `feedback_applied` 成功事件。
-
-## 7. 最终 document 结构
-
-```json
-{
-  "schema_version": 1,
-  "wm_cursor": {
-    "namespace": "run-001",
-    "snapshot_seq": 3
-  },
-  "deltas": {
-    "entries": [
-      {
-        "delta_id": "delta-run-001-2",
-        "wm_namespace": "run-001",
-        "from_snapshot_seq": 1,
-        "to_snapshot_seq": 2,
-        "delta_json": { "schema_version": 1, "changes": [] },
-        "semantic_delta_json": { "schema_version": 1, "changes": [], "analysis": {} },
-        "semantic_schema_version": 1,
-        "created_at_ms": 1764560000000
-      },
-      {
-        "delta_id": "delta-run-001-3",
-        "wm_namespace": "run-001",
-        "from_snapshot_seq": 2,
-        "to_snapshot_seq": 3,
-        "delta_json": { "schema_version": 1, "changes": [] },
-        "semantic_delta_json": { "schema_version": 1, "changes": [], "analysis": {} },
-        "semantic_schema_version": 1,
-        "created_at_ms": 1764560000000
-      }
-    ]
-  },
-  "graph": {
-    "nodes": [
-      {
-        "id": "episode-run-001-2",
-        "node_class": "Episode",
-        "props": {
-          "delta_id": "delta-run-001-2",
-          "importance": 0.8,
-          "score": 0.8,
-          "last_feedback_id": null,
-          "score_updated_at_ms": null
-        }
-      },
-      {
-        "id": "episode-run-001-3",
-        "node_class": "Episode",
-        "props": {
-          "delta_id": "delta-run-001-3",
-          "importance": 0.85,
-          "score": 0.95,
-          "last_feedback_id": "feedback-delivery-001",
-          "score_updated_at_ms": 1764560000100
-        }
-      }
-    ],
-    "edges": [
-      {
-        "id": "em-relation-episode-run-001-2:episode-run-001-3:procedural",
-        "edge_class": "procedural",
-        "from_id": "episode-run-001-2",
-        "to_id": "episode-run-001-3",
-        "props": { "evidence": {} }
-      }
-    ]
-  }
-}
-```
-
-完整字段定义见 [EM document](04-document.md)，Memory API 的存储行为见 [Memory API 存储协议](05-memory-api.md)。
+- `new WM()` 仍可用；弃用的是省略 `association` 时的隐式旧建边规则，不是内置 Delta。替换策略不会重算历史图。
+- 使用 `delta` 同时决定结构与语义。`semantic_delta` 是[节点数据](04-document.md)，不是构造参数；没有公开的 `agent_association` 工厂。
+- 图片改用 `notice({ images: [{ image_url: "https://example.org/receipt.png", caption: "回执" }] })`，不再从 `em_context.images` 自动采集。
+- 删除旧的 `budget` 参数。SDK `554121e` 仅校验 `until_seq` 为正安全整数，实际仍以最新快照为目标。需要逐步记录时，每次写入后都应等待 [notice](01-notice.md) 完成，再写下一份快照。

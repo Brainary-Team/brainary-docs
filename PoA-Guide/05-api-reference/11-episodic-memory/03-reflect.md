@@ -1,22 +1,36 @@
 # WM.reflect
 
-`WM.reflect` 根据实际使用结果更新 Episode 的当前评分和反馈状态。它不保存反馈历史，也不保存评分历史。
+`WM.reflect` 根据实际使用结果更新 Episode 的当前评分和反馈状态。它记录已应用的反馈 ID 和当前结果，不保存逐次评分历史，也不重算历史边。
+
+下列示例假设 `em` 为已创建的 `WM` 实例，示例 ID 请替换为当前 Thread 的真实 ID。
 
 ## 接口
 
 ```typescript
+type ReflectResult =
+  | "helpful"
+  | "success"
+  | "correct"
+  | "misleading"
+  | "failure"
+  | "incorrect"
+  | "harmful";
+
 interface ReflectInput {
-  episode_id?: string;
-  feedback_id?: string;
-  result?: string;
-  feedback?: string;
-  items?: readonly ReflectItem[];
+  readonly episode_id?: string;
+  readonly feedback_id?: string;
+  readonly result?: ReflectResult;
+  readonly feedback?: ReflectResult;
+  readonly items?: readonly ReflectItem[];
+  readonly from_snapshot_seq?: number;
+  readonly to_snapshot_seq?: number;
+  readonly wm_namespace?: string;
 }
 
 interface ReflectItem {
-  episode_id: string;
-  feedback_id: string;
-  result: string;
+  readonly episode_id: string;
+  readonly feedback_id: string;
+  readonly result: ReflectResult;
 }
 
 interface ReflectAdjustment {
@@ -45,7 +59,7 @@ class WM {
 | --- | --- | --- |
 | `episode_id` | `string` | 当前 Thread 中的 Episode ID。 |
 | `feedback_id` | `string` | 本次反馈的幂等 ID。 |
-| `result` | `string` | 反馈结果。不能为空。 |
+| `result` | `string` | 反馈结果。仅支持下列七种值。 |
 | `feedback` | `string` | `result` 的兼容别名。 |
 
 调用单条反馈时，`episode_id`、`feedback_id` 和 `result` 必须同时提供。`result` 未提供时可以使用 `feedback`。
@@ -98,6 +112,17 @@ const result = await em.reflect({
 | `adjustments[].score_updated_at_ms` | `number` | 评分更新时间。重复反馈时返回已有时间。 |
 | `adjustments[].idempotent` | `boolean` | 是否因为重复提交当前反馈 ID 而没有再次更新。 |
 
+### 按快照区间反馈
+
+优先级为非空 `items`、区间、单条；传空数组会报错。区间按 Episode 的终点快照序号匹配，两个端点均为正安全整数，包含边界，起点不能大于终点。省略 `wm_namespace` 会覆盖当前 Thread 内所有匹配的命名空间。
+
+```typescript
+const range = await em.reflect({
+  wm_namespace: "run-001", from_snapshot_seq: 2, to_snapshot_seq: 5,
+  feedback_id: "review-001", result: "success",
+});
+```
+
 ## 内部处理顺序
 
 ```text
@@ -122,16 +147,12 @@ WM.reflect
 
 当前反馈结果按以下规则计算评分变化：
 
-| `result` | 评分变化 |
-| --- | ---: |
-| `helpful` | `+0.1` |
-| `success` | `+0.1` |
-| `correct` | `+0.1` |
-| `misleading` | `-0.1` |
-| `failure` | `-0.1` |
-| `incorrect` | `-0.1` |
-| `harmful` | `-0.1` |
-| 其它非空字符串 | `0` |
+| `result` | `outcome` | 评分变化 |
+| --- | --- | ---: |
+| `helpful`、`success`、`correct` | `success` | `+0.1` |
+| `misleading`、`failure`、`incorrect`、`harmful` | `failure` | `0` |
+
+不支持的结果抛出 `INVALID_ARGUMENT`。失败反馈不扣分，但新反馈仍更新 `outcome` 和时间，可用 [associate()](./02-associate.md) 检索。
 
 更新结果始终限制在 `[0, 1]`：
 
@@ -149,11 +170,11 @@ Episode node 保存以下当前状态：
 }
 ```
 
-反馈历史和评分历史不会新增到 EM document。
+`episode_json` 另存当前 `outcome` 和已应用的 `feedback_ids`。
 
 ## 幂等行为
 
-同一个 Episode 重复提交当前 `last_feedback_id` 时：
+同一个 Episode 重复提交任一已应用的 `feedback_id` 时，返回当前评分和时间，例如：
 
 ```json
 {
@@ -172,7 +193,7 @@ Episode node 保存以下当前状态：
 
 评分不会再次增加或减少，EM document 也不会因为这次重复反馈产生新写入。
 
-不同的 feedback ID 会覆盖当前反馈状态，并以最新一次反馈作为 `last_feedback_id`。
+例如依次提交 A、B、A，第三次不会覆盖 B 的结果。不同 Episode 可以共用同一个反馈 ID。
 
 ## `em.data` 通知
 

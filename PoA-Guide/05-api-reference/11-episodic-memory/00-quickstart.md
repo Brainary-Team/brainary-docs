@@ -1,144 +1,51 @@
-# 快速开始
+# 快速开始：记录变化并召回情景
 
-本篇展示一个最小的 Episodic Memory 流程。WM 的快照写入沿用 [Working Memory 快速开始](../10-working-memory/00-quickstart.md) 中的方式。这里重点展示三个 EM 公开接口。
+假设配送请求从 `waiting` 变为 `processing`。要记录这一变化，在同一个 Run 中先提交等待状态，再提交处理状态。两次写入之间可以调用 `notice()` 建立基线；如果首次调用时已有多个快照，SDK 会比较最早可用状态与最新状态。写入方法见 [Working Memory 快速开始](../10-working-memory/00-quickstart.md)。
 
-## 1. 创建 EM 入口
+## 记录与检索
+
+以下示例在具备 WM 宿主的 PoA 内执行。它保留内置 Delta，用函数明确选择不建边，不调用模型。请在提交处理状态后运行；若游标已追上最新快照，重复调用不会再创建事件。
 
 ```typescript
 import { WM, text } from "@brainary/poa-sdk";
 
-const em = new WM();
-```
-
-`WM` 是 SDK 中的 EM 公开入口。它的三个方法分别对应情景生产、关联召回和反馈更新。
-
-## 2. 准备两个 WM 快照
-
-PoA 先通过 WM 句柄写入两个相邻状态。下面的内容表示业务状态先处于等待，再进入处理中。
-
-```json
-{
-  "status": "waiting",
-  "retry_count": 0,
-  "requirement": "两小时内送达"
-}
-```
-
-```json
-{
-  "status": "processing",
-  "retry_count": 1,
-  "requirement": "两小时内送达"
-}
-```
-
-两个状态必须属于同一个 WM namespace，并且由宿主保存为相邻快照。WM 的具体写入方法、集合声明和提交规则见 [Working Memory](../10-working-memory.md)。
-
-## 3. 调用 `WM.notice`
-
-```typescript
-const noticed = await em.notice({
+const em = new WM({ association: () => ({ relations: [] }) });
+const event = await em.notice({
   goal: "处理配送延迟",
+  text: "配送请求已进入处理阶段",
+  tags: ["delivery"],
 });
 
-text(noticed);
-```
-
-返回结果类似于：
-
-```json
-{
-  "created": true,
-  "episode_id": "episode-run-001-2",
-  "delta_id": "delta-run-001-2",
-  "from_snapshot_seq": 1,
-  "to_snapshot_seq": 2
+if (event.episode_id !== null) {
+  const { episodes, evidence } = await em.associate({
+    episode_id: event.episode_id,
+    order: "recent",
+    limit: 3,
+  });
+  // episodes[0] 是指定的情景。沿已有关系最多再取三个邻居。
+  text({ seed: episodes[0].episode_id, neighbors: episodes.length - 1, edges: evidence.length });
 }
 ```
 
-当前调用会消费快照 `1` 和 `2`，生成一条 Delta 和一个 Episode。若当前只有一个快照，调用会推进 EM 游标并返回 `created: false`。若当前已经存在两个可消费的快照，第一次 `notice` 就可以直接生成 Episode。
+`associate()` 不生成关系。需要保留事件但暂不建边时，也可以在单次 `notice` 传 `link_relations: false`。若只想知道当前规模，调用 `await em.stats()`。
 
-## 4. 调用 `WM.associate`
+## 反馈与重试
+
+延续上例。业务确认这条记忆有帮助后，使用稳定的反馈 ID。重试同一次反馈时复用原 ID，不要生成一个新 ID。
 
 ```typescript
-const associated = await em.associate({
-  query: "配送",
-  direction: "both",
-  limit: 16,
-});
-
-text(associated);
-```
-
-返回结果包含候选 Episode 和关系 evidence：
-
-```json
-{
-  "episodes": [
-    {
-      "episode_id": "episode-run-001-2",
-      "delta_id": "delta-run-001-2",
-      "text": "",
-      "caption": "",
-      "images": [],
-      "importance": 0.8,
-      "score": 0.8,
-      "created_at_ms": 1764560000000,
-      "episode_json": {}
-    }
-  ],
-  "evidence": []
+if (event.episode_id !== null) {
+  const result = await em.reflect({
+    episode_id: event.episode_id,
+    feedback_id: `delivery-helpful-${event.episode_id}`,
+    result: "helpful",
+  });
+  // result.adjustments 包含分数和本次反馈是否幂等。
 }
 ```
 
-只有至少两个 Episode，且它们满足关系判定条件时，`evidence` 才会包含关系边。完整的关系示例见 [完整示例](07-examples.md)。
+## 下一步
 
-## 5. 调用 `WM.reflect`
-
-```typescript
-const feedback = await em.reflect({
-  episode_id: noticed.episode_id,
-  feedback_id: "feedback-001",
-  result: "helpful",
-});
-
-text(feedback);
-```
-
-返回结果类似于：
-
-```json
-{
-  "updated": true,
-  "adjustments": [
-    {
-      "episode_id": "episode-run-001-2",
-      "feedback_id": "feedback-001",
-      "score": 0.9,
-      "score_updated_at_ms": 1764560000100,
-      "idempotent": false
-    }
-  ]
-}
-```
-
-再次提交相同的 `feedback_id`：
-
-```typescript
-const repeated = await em.reflect({
-  episode_id: noticed.episode_id,
-  feedback_id: "feedback-001",
-  result: "helpful",
-});
-
-text(repeated);
-```
-
-这次返回 `idempotent: true`，Episode 的评分不会重复增加。
-
-## 相关文档
-
-- [WM.notice](01-notice.md)
-- [WM.associate](02-associate.md)
-- [WM.reflect](03-reflect.md)
-- [EM document](04-document.md)
+- [自定义 Delta 与建边](01-notice.md)：先决定哪些字段值得记录，再决定哪些情景有关联。检查 `delta_error` 和 `association_error`，不要把策略失败误认为主动弃答。
+- [召回与证据](02-associate.md)：需要按边的两个端点匹配情景，而不是按数组下标匹配。
+- [反馈](03-reflect.md) · [完整示例](07-examples.md)
