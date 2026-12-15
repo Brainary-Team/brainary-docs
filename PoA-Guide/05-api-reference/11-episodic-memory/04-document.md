@@ -46,7 +46,7 @@
 
 ## Delta entry
 
-一个 Delta 由两个相邻 WM snapshot 产生。当前实现中，一个有结构变化的 Delta 产生一个 Episode node。
+`notice` 比较基线与最新 WM snapshot，两者不必相邻。下面以显式传入配送要求正文、策略选择记录要求补充为例。
 
 ```json
 {
@@ -58,8 +58,10 @@
     "schema_version": 1,
     "changes": [
       {
-        "kind": "changed",
-        "field_path": ["requirement"],
+        "kind": "supplemented",
+        "field_path": [
+          "requirement"
+        ],
         "old_value": "两小时内送达",
         "new_value": "两小时内送达，并在到达前电话联系"
       }
@@ -67,11 +69,40 @@
   },
   "semantic_delta_json": {
     "schema_version": 1,
-    "changes": [],
+    "changes": [
+      {
+        "kind": "supplemented",
+        "field_path": [
+          "original_observation",
+          "requirement"
+        ],
+        "old_value": "两小时内送达",
+        "new_value": "两小时内送达，并在到达前电话联系",
+        "meaning": "新增到达前电话联系的要求",
+        "evidence_paths": [
+          [
+            "original_observation",
+            "requirement"
+          ]
+        ]
+      }
+    ],
     "analysis": {
-      "summary": "",
+      "summary": "新增到达前电话联系的要求",
       "topics": [],
-      "state_transition": {}
+      "state_transition": {
+        "fields": [
+          {
+            "field_path": [
+              "original_observation",
+              "requirement"
+            ],
+            "kind": "supplemented",
+            "from": "两小时内送达",
+            "to": "两小时内送达，并在到达前电话联系"
+          }
+        ]
+      }
     }
   },
   "semantic_schema_version": 1,
@@ -83,16 +114,16 @@
 | --- | --- | --- |
 | `delta_id` | `string` | Delta ID。 |
 | `wm_namespace` | `string` | 来源 WM namespace。 |
-| `from_snapshot_seq` | `number` | 前一个 WM snapshot 序号。 |
+| `from_snapshot_seq` | `number` | 实际比较基线的 WM snapshot 序号。 |
 | `to_snapshot_seq` | `number` | 当前 WM snapshot 序号。 |
-| `delta_json` | `object` | 纯代码生成的结构化 Diff。 |
-| `semantic_delta_json` | `object` | SDK 生成的语义变化和证据路径。 |
+| `delta_json` | `object` | 内置或自定义 Delta 策略选出的结构变化；有快照缺口时还含 `gap`。 |
+| `semantic_delta_json` | `object` | 与结构变化对应的语义解释、证据路径和分析。 |
 | `semantic_schema_version` | `number` | semantic Delta 版本，当前为 `1`。 |
 | `created_at_ms` | `number` | Delta 生成时间。 |
 
 ## Episode node
 
-Episode 使用 SDK 已有的 `BNode` wire format：
+以下展示同一事件的 `BNode` 主要字段（省略部分元数据）：
 
 ```json
 {
@@ -112,13 +143,47 @@ Episode 使用 SDK 已有的 `BNode` wire format：
         "wm_namespace": "run-001",
         "from_snapshot_seq": 11,
         "to_snapshot_seq": 12,
-        "delta_json": "{\"schema_version\":1,\"changes\":[]}"
+        "delta_json": "{\"schema_version\":1,\"changes\":[{\"kind\":\"supplemented\",\"field_path\":[\"requirement\"],\"old_value\":\"两小时内送达\",\"new_value\":\"两小时内送达，并在到达前电话联系\"}]}"
       },
       "semantic_delta": {
         "schema_version": 1,
-        "changes": [],
-        "analysis": {}
-      }
+        "changes": [
+          {
+            "kind": "supplemented",
+            "field_path": [
+              "original_observation",
+              "requirement"
+            ],
+            "old_value": "两小时内送达",
+            "new_value": "两小时内送达，并在到达前电话联系",
+            "meaning": "新增到达前电话联系的要求",
+            "evidence_paths": [
+              [
+                "original_observation",
+                "requirement"
+              ]
+            ]
+          }
+        ],
+        "analysis": {
+          "summary": "新增到达前电话联系的要求",
+          "topics": [],
+          "state_transition": {
+            "fields": [
+              {
+                "field_path": [
+                  "original_observation",
+                  "requirement"
+                ],
+                "kind": "supplemented",
+                "from": "两小时内送达",
+                "to": "两小时内送达，并在到达前电话联系"
+              }
+            ]
+          }
+        }
+      },
+      "summary_zh": "新增到达前电话联系的要求"
     },
     "delta_id": "delta-run-001-12",
     "text": "两小时内送达，并在到达前电话联系",
@@ -140,15 +205,17 @@ Episode 使用 SDK 已有的 `BNode` wire format：
 | `props.episode_json` | `object` | — | 完整 Episode 载体。 |
 | `props.delta_id` | `string` | 非空 | 对应的 Delta ID。 |
 | `props.text` | `string` | — | 查询正文，包含图片 caption。 |
-| `props.caption` | `string` | — | WM snapshot 顶层 caption。 |
-| `props.images` | `array` | — | 原始图片对象。 |
+| `props.caption` | `string` | — | 本次 `notice.images` 中的图片说明拼接结果。 |
+| `props.images` | `array` | — | 本次 `notice` 显式传入的图片对象。 |
 | `props.importance` | `number` | `[0, 1]` | 创建时的重要性。 |
 | `props.score` | `number` | `[0, 1]` | 当前评分。 |
 | `props.last_feedback_id` | `string \| null` | — | 当前最后一次反馈 ID。 |
 | `props.score_updated_at_ms` | `number \| null` | 非负整数 | 当前评分更新时间。 |
 | `props.created_at_ms` | `number` | 非负整数 | Episode 创建时间。 |
 
-`episode_json.original_observation` 保存过滤后的 WM 观察。`em_context` 和 `goal` 不进入 `episode_json`。图片 caption 进入 `text`，图片对象仍保存在 `episode_json.images` 和 `props.images`。
+- `episode_json.original_observation` 保存目标快照原文，包括其中已有的 `goal`、`em_context` 和被 `exclude_paths` 排除的字段。排除路径只影响差异计算，不能代替写入 WM 前的脱敏。SDK 不从快照自动提取图片。
+- `episode_json.source.delta_json` 是 Delta entry 的 `delta_json` 的 JSON 字符串；`episode_json.semantic_delta` 则是 `semantic_delta_json` 的对象副本。SDK 读取时核对两组内容。
+- List/KvMap 的逻辑路径可使用条目 ID 或键；语义路径以 `original_observation` 开头。回查原始快照请用 `evidence_paths`，删除项可指向仍存在的祖先。
 
 ## Relation edge
 
@@ -165,7 +232,7 @@ Relation edge 使用 SDK 已有的 `BEdge` wire format：
       "source_delta_id": "delta-run-001-11",
       "target_delta_id": "delta-run-001-12",
       "source_field_paths": [["status"]],
-      "target_field_paths": [["status"]]
+      "target_field_paths": [["requirement"]]
     }
   }
 }
@@ -179,12 +246,12 @@ Relation edge 使用 SDK 已有的 `BEdge` wire format：
 | `to_id` | `string` | 已存在的 Episode ID | 有向边终点。 |
 | `props.evidence` | `object` | — | 关系判定依据。 |
 
-同一源 Episode、目标 Episode 和关系类型只能存在一条边。边是有向的，`path_id` 不属于持久化 edge 字段。
+`notice` 为每对候选与新 Episode 最多选择一种关系。边是有向的，`path_id` 不属于持久化 edge 字段。
 
 ## 数据关系
 
 ```text
-WM snapshot N + WM snapshot N+1
+基线快照 + 最新快照
               ↓
             Delta
               ↓
@@ -193,7 +260,7 @@ WM snapshot N + WM snapshot N+1
         Relation edge
 ```
 
-- 没有结构变化时，游标可以推进，但不追加 Delta 和 Episode。
+- 有可比较的快照时，只有结构变化、正文和图片全为空才只推进游标；单独的标签不生成事件。
 - 一个 Delta 不拆分成多个 Episode。
 - 一个 Episode 只关联一个生成它的 Delta。
 - 多个 Episode 可以通过 Graph edge 建立四种关系。

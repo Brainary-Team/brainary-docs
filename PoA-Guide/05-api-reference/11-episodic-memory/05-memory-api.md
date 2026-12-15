@@ -197,6 +197,8 @@ Rust 在写入前检查：
 - data 是合法的 JSON object。
 - 当前请求没有跨 Thread 作用域访问。
 
+`delta` 和 `association` 是 SDK 构造选项，函数和 Agent 实例不随 document 写入。更换策略不会重算历史图。
+
 Rust 保存 SDK 传入的 JSON，不负责生成或解释 Delta、Episode、关系和评分。EM document 的完整结构校验由 SDK 执行。
 
 ### 返回
@@ -269,10 +271,10 @@ Rust 保存 SDK 传入的 JSON，不负责生成或解释 Delta、Episode、关�
 ```text
 SDK
   ├── 读取 WM snapshot
-  ├── 生成 Diff 和 semantic Delta
+  ├── 执行内置或自定义 Delta 策略，生成结构与语义变化
   ├── 构造 Episode
   ├── 计算 importance 和 score
-  ├── 推断关系和召回证据
+  ├── notice 写入关系；associate 只读召回节点和证据
   └── 读改写完整 EM document
 
 Rust Memory API

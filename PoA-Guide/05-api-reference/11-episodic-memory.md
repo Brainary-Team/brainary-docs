@@ -2,10 +2,17 @@
 
 Episodic Memory（EM）记录 PoA 在任务中观察到的状态变化、生成的情景、情景之间的关系，以及情景当前的评分。EM 由 `@brainary/poa-sdk` 管理，PoA 使用三个公开入口完成情景生产、关联召回和反馈更新。
 
-当前版本的情景来源只有 Working Memory（WM）快照。DMN 和独立的场景环境信息不参与情景生产。SDK 读取相邻 WM 快照，用纯代码逻辑生成 Delta 和 Episode，再把它们写入当前 Thread 的一份 EM document。
+本文对应 [PoA SDK 554121e](https://github.com/Brainary-Team/brainary-poa-sdk/commit/554121e1c917c1b8fa219342e70dc04d3c67e3d6)。`notice()` 以 Working Memory（WM）的快照区间为基础，结合本次传入的正文、图片和标签生成情景。它可以跨过中间快照；若要记录每一步，请在每次状态提交后调用。
+
+## 选择策略
+
+- 要决定**记录什么**，配置 `delta`。它同时给出结构化变化和业务解释。省略时沿用内置算法。若只有阶段变化，可返回空变化；没有正文和图片时只推进游标。
+- 要决定**与谁关联**，配置 `association`。返回 `{ relations: [] }` 会保留情景而不建边。省略时使用已弃用的旧规则，升级不会自动清理历史边。
+
+两项独立，各自可传同步函数、异步函数或直接传 `Agent`，无需包装工厂。两个阶段都使用 Agent 时可能串行调用两次。执行前请查看 [数据范围与等待限制](11-episodic-memory/01-notice.md)。
 
 ```text
-WM snapshot pair
+WM snapshot interval
     └── Delta
           └── Episode node
                 └── Graph edges
@@ -15,9 +22,11 @@ WM snapshot pair
 
 | 接口 | 用途 |
 | --- | --- |
-| `WM.notice` | 从 WM 快照生产 Delta 和 Episode，计算重要性并写入 EM |
-| `WM.associate` | 建立 Episode 之间的关系，筛选候选并返回关系证据 |
+| `WM.notice` | 生成 Delta 与 Episode，计算重要性，按需建立关系并写入 EM |
+| `WM.associate` | 只读筛选 Episode，沿已有边扩展并返回证据 |
 | `WM.reflect` | 根据反馈更新 Episode 当前评分，并处理重复反馈 |
+
+此外，`stats()` 返回当前 EM 统计，`clear()` 会清除当前 Thread 的 EM 数据，不能用作只读检查。
 
 七个内部阶段 `sense`、`link`、`activate`、`remind`、`contextualize`、`act` 和 `consolidate` 由 SDK 内部编排，不作为 PoA 公共运行时接口暴露。
 
@@ -26,8 +35,8 @@ WM snapshot pair
 | 文件 | 内容 |
 | --- | --- |
 | [快速开始](11-episodic-memory/00-quickstart.md) | 从 WM 快照开始完成 notice、associate 和 reflect |
-| [WM.notice](11-episodic-memory/01-notice.md) | 情景生产、Diff、semantic Delta、图片、评分和 `em.data` |
-| [WM.associate](11-episodic-memory/02-associate.md) | 关系建立、候选召回、关系扩展和 evidence |
+| [WM.notice](11-episodic-memory/01-notice.md) | 快照比较、Delta 与建边策略、评分和 `em.data` |
+| [WM.associate](11-episodic-memory/02-associate.md) | 只读召回、种子预算、方向与证据匹配 |
 | [WM.reflect](11-episodic-memory/03-reflect.md) | 反馈输入、评分更新和幂等行为 |
 | [EM document](11-episodic-memory/04-document.md) | Delta、Episode node、Relation edge 和完整 JSON 结构 |
 | [Memory API 存储协议](11-episodic-memory/05-memory-api.md) | Rust 宿主提供的 EM Schema、document 和 snapshot 操作 |

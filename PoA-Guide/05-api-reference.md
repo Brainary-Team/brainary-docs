@@ -53,8 +53,8 @@ Agent、AgentSession、AgentResult、AgentStatus、InterruptResult、CloseResult
 | 文件 | 内容 |
 | --- | --- |
 | [快速开始](05-api-reference/11-episodic-memory/00-quickstart.md) | 从 WM 快照开始完成 notice、associate 和 reflect |
-| [WM.notice](05-api-reference/11-episodic-memory/01-notice.md) | 情景生产、Diff、semantic Delta、图片、评分和 `em.data` |
-| [WM.associate](05-api-reference/11-episodic-memory/02-associate.md) | 关系建立、候选召回、关系扩展和 evidence |
+| [WM.notice](05-api-reference/11-episodic-memory/01-notice.md) | 快照比较、Delta 与建边策略、评分和 `em.data` |
+| [WM.associate](05-api-reference/11-episodic-memory/02-associate.md) | 只读召回、种子预算、方向与证据匹配 |
 | [WM.reflect](05-api-reference/11-episodic-memory/03-reflect.md) | 反馈输入、评分更新和幂等行为 |
 | [EM document](05-api-reference/11-episodic-memory/04-document.md) | Delta、Episode node、Relation edge 和完整 JSON 结构 |
 | [Memory API 存储协议](05-api-reference/11-episodic-memory/05-memory-api.md) | Rust 宿主提供的 EM Schema、document 和 snapshot 操作 |
