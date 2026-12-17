@@ -253,6 +253,27 @@ max_snapshots_per_document = 200
 
 字节数按 JSON 文本的 UTF-8 字节计。每一项至少为 1，写 0 时配置文件无法加载。
 
+### 日志上限
+
+[Logger](05-api-reference/08-global.md#logger) 的上限在 `[poa.logs]` 中调整，不写时使用默认值：
+
+```toml
+[poa.logs]
+max_data_bytes = 131072
+max_records_per_cell = 4096
+```
+
+| 配置 | 默认值 | 说明 |
+| --- | --- | --- |
+| `max_message_bytes` | `8192`（8 KiB） | 一条日志 message 的最大字节数，超过时截断 |
+| `max_data_bytes` | `65536`（64 KiB） | 一条日志 data 的最大字节数，超过时 data 记为 null，并在 data_truncated_bytes 中返回它的字节数 |
+| `max_records_per_cell` | `1024` | 一次运行最多保存的日志条数 |
+| `max_bytes_per_cell` | `1048576`（1 MiB） | 一次运行保存的日志合计字节数。超过条数或字节数上限后，这次运行之后的日志都被丢弃，返回 `budget_exhausted: true` |
+| `delivery_timeout_ms` | `5000` | 一条日志的发送超时，单位毫秒，超时的这一条被丢弃 |
+| `max_in_flight` | `128` | 同时等待发送的日志条数，超出的日志被丢弃 |
+
+字节数按 UTF-8 字节计。每一项至少为 1，写 0 时配置文件无法加载。
+
 ### 命令行参数
 
 运行 `brainary poa` 时，命令行参数优先于 `config.toml`：
