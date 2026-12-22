@@ -2,14 +2,15 @@
 
 Episodic Memory（EM）记录 PoA 在任务中观察到的状态变化、生成的情景、情景之间的关系，以及情景当前的评分。EM 由 `@brainary/poa-sdk` 管理，PoA 使用三个公开入口完成情景生产、关联召回和反馈更新。
 
-本文对应 [PoA SDK 554121e](https://github.com/Brainary-Team/brainary-poa-sdk/commit/554121e1c917c1b8fa219342e70dc04d3c67e3d6)。`notice()` 以 Working Memory（WM）的快照区间为基础，结合本次传入的正文、图片和标签生成情景。它可以跨过中间快照；若要记录每一步，请在每次状态提交后调用。
+本文对应 [brainary-poa-sdk PR #75](https://github.com/Brainary-Team/brainary-poa-sdk/pull/75)（含 `8c36c4c` 的快照/图片模型更新）。`notice()` 以 Working Memory（WM）的快照区间（支持 `until_seq`）和顶层 `episodic_images` 列表为基础生成情景；关联建边归位至 `associate()`；反思调分由 `reflect()` 承载。详见 [EM API 变更说明](11-episodic-memory/08-api-changes.md)。
 
 ## 选择策略
 
-- 要决定**记录什么**，配置 `delta`。它同时给出结构化变化和业务解释。省略时沿用内置算法。若只有阶段变化，可返回空变化；没有正文和图片时只推进游标。
-- 要决定**与谁关联**，配置 `association`。返回 `{ relations: [] }` 会保留情景而不建边。省略时使用已弃用的旧规则，升级不会自动清理历史边。
+- 要决定**记录什么**，配置 `delta`（及可选入库阈值 `importance_threshold`）。省略时沿用内置算法。若只有阶段变化，可返回空变化；无变化或 `importance < importance_threshold` 时只推进游标。
+- 要决定**与谁关联**，配置 `association`。在 `associate()` 中仅对新节点或 `outcome` 变更标脏的节点增量执行；返回 `{ relations: [] }` 会保留情景而不建边。省略时使用已弃用的旧规则。
+- 要决定**如何加减分**，配置 `reflection`。策略直接输出 `delta` / `score` 及可选解耦的 `outcome`（`"success" | "failure" | "unknown"`）；省略时显式调用默认套用防马太效应公式（`k = 0.2`）。
 
-两项独立，各自可传同步函数、异步函数或直接传 `Agent`，无需包装工厂。两个阶段都使用 Agent 时可能串行调用两次。执行前请查看 [数据范围与等待限制](11-episodic-memory/01-notice.md)。
+三项独立，各自可传同步函数、异步函数或直接传 `Agent`，无需包装工厂。执行前请查看 [数据范围与等待限制](11-episodic-memory/01-notice.md)。
 
 ```text
 WM snapshot interval
@@ -22,9 +23,9 @@ WM snapshot interval
 
 | 接口 | 用途 |
 | --- | --- |
-| `WM.notice` | 生成 Delta 与 Episode，计算重要性，按需建立关系并写入 EM |
-| `WM.associate` | 只读筛选 Episode，沿已有边扩展并返回证据 |
-| `WM.reflect` | 根据反馈更新 Episode 当前评分，并处理重复反馈 |
+| `WM.notice` | 生成 Delta 与裸 Episode，按 `importance_threshold` 决定是否写入 EM |
+| `WM.associate` | 对新/脏节点增量建边（干净态纯读零写库），筛选 Episode 并沿边扩展返回证据 |
+| `WM.reflect` | 支持 `reflection` 策略调分与显式 `outcome`（默认防马太效应），处理多轮幂等与局部标脏 |
 
 此外，`stats()` 返回当前 EM 统计，`clear()` 会清除当前 Thread 的 EM 数据，不能用作只读检查。
 
@@ -42,6 +43,7 @@ WM snapshot interval
 | [Memory API 存储协议](11-episodic-memory/05-memory-api.md) | Rust 宿主提供的 EM Schema、document 和 snapshot 操作 |
 | [错误处理](11-episodic-memory/06-errors.md) | SDK 和 Memory API 错误码、details 与处理方式 |
 | [完整示例](11-episodic-memory/07-examples.md) | 两个以上 Episode、关系边、反馈和最终 document |
+| [API 变更说明](11-episodic-memory/08-api-changes.md) | PR #75 与 PR #69 的删除、替换、新增与迁移示例 |
 
 ## 与 Working Memory 的关系
 

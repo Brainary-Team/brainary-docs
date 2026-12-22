@@ -4,17 +4,18 @@
 
 ## 策略错误：检查返回值
 
-- `delta_error`：本次改用内置 Delta，仍可能进入建边阶段。
-- `association_error`：保留新事件，本批不建边，也不调用旧规则补边。两个字段可能同时出现。
-- 合法的空 `changes` 或 `relations` 不是错误。是否生成事件看 `created` 和 `episode_id`，而不是错误字段。
+- `delta_error`（`WM.notice` 返回）：本次改用内置 Delta。
+- `association_error`（`WM.associate` 返回）：保留新/脏节点（脏节点保留原合法入边），本批不建边，也不调用旧规则补边。
+- `reflection_error`（`WM.reflect` 返回）：策略反思失败时软降级返回，不抛未捕获异常、不写库。
+- 合法的空 `changes`、`relations` 或反思决策数组不是错误。
 
-两阶段共用以下错误码：
+三阶段共用以下错误码：
 
-- `invalid_decision`：决策不符合约束，例如虚构变化、引用候选之外的节点。
+- `invalid_decision`：决策不符合约束，例如虚构变化、引用候选之外的节点、`delta` 与 `score` 同时传入、空反思决策或传入旧版 `result` 字段。
 - `strategy_failed`：策略函数抛错或异步失败。
 - `invalid_response`：Agent 没有返回可解析的有效响应；`agent_failed`：执行失败或未正常完成。
-- `agent_timeout`：执行器单次等待超过 10 秒；超时后清理失败则为 `agent_cleanup_failed`。10 秒不是整个 `notice` 的耗时上限。
-- `request_too_large`：Agent 请求超过 8 KiB。Delta 不截断前后观察，直接回退；建边先按完整字段和候选裁剪。
+- `agent_timeout`：执行器单次等待超过 10 秒；超时后清理失败则为 `agent_cleanup_failed`。
+- `request_too_large`：Agent 请求超过 8 KiB。Delta 不截断前后观察，直接回退；建边与反思均按 8 KiB 自动裁剪/分批。
 
 ## SDK 异常
 
@@ -22,8 +23,8 @@
 
 | code | 触发条件 | details 示例 |
 | --- | --- | --- |
-| `STATE_UNAVAILABLE` | 当前 WM document 不存在，或 `notice.goal` 不是字符串。 | `{ "field": "goal" }` |
-| `INVALID_ARGUMENT` | `notice` 图片不合规，或 `until_seq` 不是正安全整数。 | `{ "field": "images[0].image_url" }` |
+| `STATE_UNAVAILABLE` | 当前 WM document 不存在，或 `episodic_images` 结构非法。 | `{ "field": "episodic_images" }` |
+| `INVALID_ARGUMENT` | `until_seq` 非正安全整数、`link_relations` 非布尔，或 `outcome` 非 `success \| failure \| unknown`。 | `{ "field": "outcome" }` |
 | `SNAPSHOT_NOT_FOUND` | 直接读取不存在的历史 snapshot。 | `{ "snapshot_seq": 12 }` |
 | `STORAGE_ERROR` | EM document 不是合法对象、结构不完整、Graph 引用不存在或数据关系损坏。 | `{ "reason": "missing_wm_cursor" }` |
 | `STORAGE_RESPONSE_INVALID` | Rust 返回的 response 缺少字段或字段类型错误。 | `{ "name": "memory.read.snapshot_seq" }` |
@@ -87,19 +88,19 @@
 
 SDK 不会用损坏 document 覆盖现有数据。需要修复或删除当前 Thread 的 EM document 后重新开始。
 
-### 显式图片参数非法
+### `episodic_images` 结构非法
 
 ```json
 {
-  "code": "INVALID_ARGUMENT",
-  "message": "WM.notice images item image_url must be a non-empty string",
+  "code": "STATE_UNAVAILABLE",
+  "message": "episodic_images must be a WM list",
   "details": {
-    "field": "images[0].image_url"
+    "field": "episodic_images"
   }
 }
 ```
 
-`notice({ images })` 接受普通数组，每项的 `image_url` 必须是非空字符串，图片对象中的字段值必须是字符串。
+`episodic_images` 必须使用已有 WM list 结构，entry 的 `value.image_url` 必须是非空字符串，说明必须是字符串。修正报错路径后重试；校验失败不会推进游标。
 
 ## 处理原则
 

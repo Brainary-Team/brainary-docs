@@ -23,11 +23,11 @@ export async function record_login(write_phase: (phase: string) => Promise<void>
   });
   await wm.notice(); // 消费初始快照
   await write_phase("failed");
-  const failure = await wm.notice({ text: "登录失败", tags: ["login-failed"] });
+  const failure = await wm.notice({ tags: ["login-failed"] });
   await write_phase("download");
-  const download = await wm.notice({ text: "下载帮助文档", tags: ["download"] });
+  const download = await wm.notice({ tags: ["download"] });
   await write_phase("retry");
-  const retry = await wm.notice({ text: "重新登录", tags: ["login-retry"] });
+  const retry = await wm.notice({ tags: ["login-retry"] });
   if (!retry.episode_id) return { failure, download, retry };
 
   const recall = await wm.associate({
@@ -41,7 +41,7 @@ export async function record_login(write_phase: (phase: string) => Promise<void>
 }
 ```
 
-省略 `delta` 使用内置差异计算。即使三个快照都改变了 `phase`，下载事件也只记节点，不连边。重试的 `notice` 创建从失败到重试的边，`em.data` 的 `episode_created` 通知在 `relation_ids` 中带回边 ID。[associate](02-associate.md) 只读，不再发建边通知。种子不占三个邻居的名额，本例只有一个匹配邻居。证据按两个端点匹配，不能按节点数组下标取。
+省略 `delta` 使用内置差异计算。即使三个快照都改变了 `phase`，下载事件也只记节点，不连边。调用 `associate()` 时增量建立从失败到重试的边，并在 `em.data` 上报 `operation: "associate", change: "relations_added"`。种子不占三个邻居的名额，本例只有一个匹配邻居。证据按两个端点匹配，不能按节点数组下标取。
 
 业务确认重试有帮助后再提交反馈；相同反馈 ID 的立即重试不会再次加分或再次发出 `feedback_applied`。
 
@@ -49,7 +49,7 @@ export async function record_login(write_phase: (phase: string) => Promise<void>
 import { WM } from "@brainary/poa-sdk";
 
 export function mark_helpful(wm: WM, episode_id: string) {
-  return wm.reflect({ episode_id, feedback_id: `helpful-${episode_id}`, result: "helpful" });
+  return wm.reflect({ episode_id, feedback_id: `helpful-${episode_id}`, outcome: "success" });
 }
 ```
 
@@ -69,7 +69,7 @@ export async function skip_phase() {
 }
 ```
 
-此时 `created` 为 `false`，两个 ID 均为 `null`，只发 `cursor_advanced`。若在消费同一变化前改用 `wm.notice({ text: "用户确认重试" })`，则创建事件但不建边。已消费后补调不会重新处理同一快照。若只想跳过单次建边，用 `link_relations: false`，Delta 仍会执行。
+此时 `created` 为 `false`，两个 ID 均为 `null`，只发 `cursor_advanced`。已消费后补调不会重新处理同一快照。若只想跳过单次增量建边，在 `associate()` 传 `link_relations: false`。
 
 ## 混合策略与双 Agent
 
@@ -93,7 +93,8 @@ export function dual(delta: Agent, association: Agent) {
 
 ## 迁移旧调用
 
-- `new WM()` 仍可用；弃用的是省略 `association` 时的隐式旧建边规则，不是内置 Delta。替换策略不会重算历史图。
-- 使用 `delta` 同时决定结构与语义。`semantic_delta` 是[节点数据](04-document.md)，不是构造参数；没有公开的 `agent_association` 工厂。
-- 图片改用 `notice({ images: [{ image_url: "https://example.org/receipt.png", caption: "回执" }] })`，不再从 `em_context.images` 自动采集。
-- 删除旧的 `budget` 参数。SDK `554121e` 仅校验 `until_seq` 为正安全整数，实际仍以最新快照为目标。需要逐步记录时，每次写入后都应等待 [notice](01-notice.md) 完成，再写下一份快照。
+- `new WM()` 仍可用；弃用的是省略 `association` 时的隐式旧建边规则，不是内置 Delta。
+- 使用 `delta`、`association`、`reflection` 三个独立策略；可搭配 `importance_threshold` 控制 `notice()` 入库门槛。
+- 图片改从 WM 顶层 `episodic_images` 列表读取，不再使用 `notice({ images })` 或 `em_context.images`。
+- 删除旧的 `budget` 参数与 `ReflectResult` / `result` / `feedback`；`until_seq` 已支持分段消费，每次提交后按需调用 `notice({ until_seq })`。
+- 完整变更清单见 [EM API 变更说明](08-api-changes.md)。

@@ -12,7 +12,6 @@ import { WM, text } from "@brainary/poa-sdk";
 const em = new WM({ association: () => ({ relations: [] }) });
 const event = await em.notice({
   goal: "处理配送延迟",
-  text: "配送请求已进入处理阶段",
   tags: ["delivery"],
 });
 
@@ -27,7 +26,7 @@ if (event.episode_id !== null) {
 }
 ```
 
-`associate()` 不生成关系。需要保留事件但暂不建边时，也可以在单次 `notice` 传 `link_relations: false`。若只想知道当前规模，调用 `await em.stats()`。
+`associate()` 会仅对新节点或 `outcome` 变更标脏的节点增量建边；干净态重复调用不会触发策略或写库。需要暂不建边时，在单次 `associate` 传 `link_relations: false`。若只想知道当前规模，调用 `await em.stats()`。
 
 ## 反馈与重试
 
@@ -38,7 +37,7 @@ if (event.episode_id !== null) {
   const result = await em.reflect({
     episode_id: event.episode_id,
     feedback_id: `delivery-helpful-${event.episode_id}`,
-    result: "helpful",
+    outcome: "success",
   });
   // result.adjustments 包含分数和本次反馈是否幂等。
 }
@@ -46,6 +45,6 @@ if (event.episode_id !== null) {
 
 ## 下一步
 
-- [自定义 Delta 与建边](01-notice.md)：先决定哪些字段值得记录，再决定哪些情景有关联。检查 `delta_error` 和 `association_error`，不要把策略失败误认为主动弃答。
-- [召回与证据](02-associate.md)：需要按边的两个端点匹配情景，而不是按数组下标匹配。
-- [反馈](03-reflect.md) · [完整示例](07-examples.md)
+- [自定义 Delta 与阈值](01-notice.md)：配置 `importance_threshold` 和 `delta` 策略，并检查 `delta_error`。
+- [增量建边、召回与证据](02-associate.md)：检查 `association_error`，按边的两个端点匹配情景，而不是按数组下标匹配。
+- [反馈与反思策略](03-reflect.md) · [完整示例](07-examples.md) · [API 变更说明](08-api-changes.md)
