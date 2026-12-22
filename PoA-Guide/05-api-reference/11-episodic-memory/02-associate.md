@@ -1,6 +1,6 @@
 # WM.associate
 
-`associate()` 只读当前 Thread 的 Episode Graph。它筛选直接命中，再沿已有关系扩展一跳。建边发生在 [notice()](./01-notice.md)；查询不执行策略、不补边、不重算历史图，也不发送 `em.data`。
+`associate()` 读取当前 Thread 的 Episode Graph，并对尚未建边的新节点（`episode_json.associated !== true`）或因 `WM.reflect` 改写 `outcome` 而被标脏的节点增量（重）建入边；若图谱已处于干净态（或传入 `link_relations: false`），则 **0 策略调用、0 写库纯读**。随后筛选直接命中并沿关系扩展一跳。
 
 ## 接口
 
@@ -18,13 +18,14 @@ interface AssociateInput {
   readonly tags?: readonly string[];
   readonly outcome?: EpisodeOutcome;
   readonly field_path?: string;
+  /** 默认 true。传 false 可强制跳过增量建边，仅执行只读检索。 */
+  readonly link_relations?: boolean;
 }
 
 interface AssociateEpisode {
   readonly episode_id: string;
   readonly delta_id: string;
   readonly episode_json: JsonObject;
-  readonly text: string;
   readonly caption: string;
   readonly images: JsonValue[];
   readonly importance: number;
@@ -46,13 +47,17 @@ interface AssociateEvidence {
 interface AssociateOutput {
   readonly episodes: readonly AssociateEpisode[];
   readonly evidence: readonly AssociateEvidence[];
+  /** 仅在关联建边策略软失败时返回错误码，不中断检索返回。 */
+  readonly association_error?: StrategyErrorCode;
 }
 ```
 
 ### 输入字段
 
 - `episode_id` 指定显式种子，当前 Thread 中不存在时抛出 `SCOPE_VIOLATION`。提供 ID 时，其他筛选条件不会移除该种子，也不用于过滤邻居。
-- 未指定 ID 时，`query` 按正文（空时用 `summary_zh`）匹配，综合词项重合和完整子串命中。空查询不限制结果。`wm_namespace` 限定命名空间，`tags` 要求包含全部标签，`outcome` 可选 `success` 或 `failure`，`field_path` 匹配变化路径本身或其点分子路径。这些条件共同筛选直接命中，不限制扩展出的邻居。
+- 未指定 ID 时，`query` 按 `episode_json.summary_zh` 与 `caption` 匹配，综合词项重合和完整子串命中。空查询不限制结果。`wm_namespace` 限定命名空间，`tags` 要求包含全部标签，`outcome` 可选 `success`、`failure` 或 `unknown`，`field_path` 匹配变化路径本身或其点分子路径。这些条件共同筛选直接命中，不限制扩展出的邻居。
+- `link_relations` 默认 `true`；设为 `false` 跳过增量建边。脏节点重算遭遇策略软失败时返回 `association_error` 并保留原有合法入边。
+- 有新增或替换边时，写入后上报 `em.data`（`operation: "associate", change: "relations_added"`）；干净态不写库、不上报。
 - `relation_types` 默认包含 `temporal`、`procedural`、`complementary`、`conflicting`。传 `[]` 禁止扩展并清空证据，不排除无边的直接命中。
 - `direction` 默认 `both`。相对种子，`outgoing` 从源到目标，`incoming` 从目标回溯源。方向不改变证据中的原始端点。
 - `order` 默认 `relevance`，依次按相关性、评分、创建时间降序，最后按 ID 升序。仅扩展命中的相关性为 0。`recent` 按创建时间、终点快照序号、ID 依次降序。

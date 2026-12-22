@@ -7,20 +7,12 @@
 ## 接口
 
 ```typescript
-type ReflectResult =
-  | "helpful"
-  | "success"
-  | "correct"
-  | "misleading"
-  | "failure"
-  | "incorrect"
-  | "harmful";
+type EpisodeOutcome = "success" | "failure" | "unknown";
 
 interface ReflectInput {
   readonly episode_id?: string;
   readonly feedback_id?: string;
-  readonly result?: ReflectResult;
-  readonly feedback?: ReflectResult;
+  readonly outcome?: EpisodeOutcome;
   readonly items?: readonly ReflectItem[];
   readonly from_snapshot_seq?: number;
   readonly to_snapshot_seq?: number;
@@ -30,7 +22,7 @@ interface ReflectInput {
 interface ReflectItem {
   readonly episode_id: string;
   readonly feedback_id: string;
-  readonly result: ReflectResult;
+  readonly outcome: EpisodeOutcome;
 }
 
 interface ReflectAdjustment {
@@ -44,10 +36,31 @@ interface ReflectAdjustment {
 interface ReflectOutput {
   updated: boolean;
   adjustments: readonly ReflectAdjustment[];
+  /** 仅在策略反思失败时返回错误码，不抛未捕获异常。 */
+  reflection_error?: StrategyErrorCode;
 }
 
+interface ReflectionRequest {
+  readonly candidates: readonly AssociateEpisode[];
+  readonly evidence: readonly AssociateEvidence[];
+}
+
+interface ReflectionDecision {
+  readonly episode_id: string;
+  /** 相对增减分（正加负减），与 score 互斥；最终按 [0, 1] clamp。 */
+  readonly delta?: number;
+  /** 直接设定绝对分值（必须在 [0, 1] 内），与 delta 互斥。 */
+  readonly score?: number;
+  /** 可选、与 score 解耦的事实标签；省略时不改原 outcome、不触发 associated 标脏。 */
+  readonly outcome?: EpisodeOutcome;
+}
+
+type ReflectionStrategy = (
+  request: ReflectionRequest,
+) => readonly ReflectionDecision[] | Promise<readonly ReflectionDecision[]>;
+
 class WM {
-  reflect(input: ReflectInput): Promise<ReflectOutput>;
+  reflect(input?: ReflectInput): Promise<ReflectOutput>;
 }
 ```
 
@@ -59,16 +72,15 @@ class WM {
 | --- | --- | --- |
 | `episode_id` | `string` | 当前 Thread 中的 Episode ID。 |
 | `feedback_id` | `string` | 本次反馈的幂等 ID。 |
-| `result` | `string` | 反馈结果。仅支持下列七种值。 |
-| `feedback` | `string` | `result` 的兼容别名。 |
+| `outcome` | `EpisodeOutcome` | 评估结果：`success`（加分）、`failure`（扣分）、`unknown`（不变分）。 |
 
-调用单条反馈时，`episode_id`、`feedback_id` 和 `result` 必须同时提供。`result` 未提供时可以使用 `feedback`。
+调用单条反馈时，`episode_id`、`feedback_id` 和 `outcome` 必须同时提供。
 
 ```typescript
 const result = await em.reflect({
   episode_id: "episode-run-001-2",
   feedback_id: "feedback-001",
-  result: "helpful",
+  outcome: "success",
 });
 ```
 
@@ -78,10 +90,10 @@ const result = await em.reflect({
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `items` | `ReflectItem[]` | 每项包含 `episode_id`、`feedback_id` 和 `result`。 |
+| `items` | `ReflectItem[]` | 每项包含 `episode_id`、`feedback_id` 和 `outcome`。 |
 | `items[].episode_id` | `string` | 当前 Thread 中的 Episode ID。 |
 | `items[].feedback_id` | `string` | 当前项的幂等 ID。 |
-| `items[].result` | `string` | 当前项的反馈结果。 |
+| `items[].outcome` | `EpisodeOutcome` | 当前项的评估结果。 |
 
 ```typescript
 const result = await em.reflect({
@@ -89,12 +101,12 @@ const result = await em.reflect({
     {
       episode_id: "episode-1",
       feedback_id: "feedback-1",
-      result: "helpful",
+      outcome: "success",
     },
     {
       episode_id: "episode-2",
       feedback_id: "feedback-2",
-      result: "misleading",
+      outcome: "failure",
     },
   ],
 });
@@ -111,6 +123,17 @@ const result = await em.reflect({
 | `adjustments[].score` | `number` | 更新后的当前评分，范围为 `[0, 1]`。 |
 | `adjustments[].score_updated_at_ms` | `number` | 评分更新时间。重复反馈时返回已有时间。 |
 | `adjustments[].idempotent` | `boolean` | 是否因为重复提交当前反馈 ID 而没有再次更新。 |
+| `reflection_error` | `StrategyErrorCode \| undefined` | 策略反思软失败时返回的错误码。 |
+
+### 策略模式（`WMOptions.reflection`）
+
+未传显式反馈（`outcome` / `items` / `snapshot` 区间）且配置了 `WMOptions.reflection`（函数或 `Agent`）时，自动评估候选 Episode：
+
+- 默认跳过已有任意 `feedback_ids` 的节点；显式传 `input.feedback_id`（内部自动加 `reflection:` 前缀隔离前台显式反馈）可支持多轮持续加减分与同 ID 幂等去重；
+- 策略自由返回 `delta`（相对增减，最终 `clamp(0, 1)`）或 `score`（绝对 `[0, 1]`），两者互斥；
+- `outcome` 与 `score` 解耦：省略 `outcome` 不改原值、**不触发** `associated` 标脏；仅当 `outcome` 实际变化（含 `"failure" → "unknown"`）时标脏同 `wm_namespace` 后续节点；
+- 无策略且无显式反馈时安全返回 `{ updated: false, adjustments: [] }`。
+- `Agent` 模式自动添加防注入指令、短别名（`c1, c2, ...`）与 8 KiB 分批调用；入参经无损深拷贝隔离，防止篡改内部节点状态。
 
 ### 按快照区间反馈
 
@@ -119,7 +142,7 @@ const result = await em.reflect({
 ```typescript
 const range = await em.reflect({
   wm_namespace: "run-001", from_snapshot_seq: 2, to_snapshot_seq: 5,
-  feedback_id: "review-001", result: "success",
+  feedback_id: "review-001", outcome: "success",
 });
 ```
 
@@ -139,20 +162,19 @@ WM.reflect
 - Episode ID 是否非空。
 - Episode 是否属于当前 Thread。
 - feedback ID 是否非空。
-- result 是否非空。
+- outcome 是否属于 `EpisodeOutcome`（`"success" | "failure" | "unknown"`）。
 
 跨 Thread 使用 Episode ID 会返回 `SCOPE_VIOLATION`。
 
 ### consolidate
 
-当前反馈结果按以下规则计算评分变化：
+显式调用路径仅接受 `EpisodeOutcome` 三态枚举；非法值抛出 `INVALID_ARGUMENT`。默认调分策略采用对称的**防马太效应（均值回归）**公式（`k = 0.2`，严格保持在 `[0, 1]` 闭区间内）：
 
-| `result` | `outcome` | 评分变化 |
-| --- | --- | ---: |
-| `helpful`、`success`、`correct` | `success` | `+0.1` |
-| `misleading`、`failure`、`incorrect`、`harmful` | `failure` | `0` |
-
-不支持的结果抛出 `INVALID_ARGUMENT`。失败反馈不扣分，但新反馈仍更新 `outcome` 和时间，可用 [associate()](./02-associate.md) 检索。
+| `outcome` | `outcome` 落盘值 | 默认评分公式（`k = 0.2`） |
+| --- | --- | --- |
+| `"success"` | `"success"` | `s + 0.2 * (1 - s)`（高分加分难、低分易恢复） |
+| `"failure"` | `"failure"` | `s - 0.2 * s`（高分扣分狠、低分难扣；负向不隐藏召回） |
+| `"unknown"` | `"unknown"` | `s`（保持不变） |
 
 更新结果始终限制在 `[0, 1]`：
 

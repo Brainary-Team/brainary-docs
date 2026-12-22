@@ -132,7 +132,6 @@
   "props": {
     "episode_json": {
       "id": "episode-run-001-12",
-      "text": "两小时内送达，并在到达前电话联系",
       "caption": "",
       "images": [],
       "original_observation": {
@@ -186,7 +185,6 @@
       "summary_zh": "新增到达前电话联系的要求"
     },
     "delta_id": "delta-run-001-12",
-    "text": "两小时内送达，并在到达前电话联系",
     "caption": "",
     "images": [],
     "importance": 0.8,
@@ -204,16 +202,17 @@
 | `node_class` | `string` | `Episode` | 节点类别。 |
 | `props.episode_json` | `object` | — | 完整 Episode 载体。 |
 | `props.delta_id` | `string` | 非空 | 对应的 Delta ID。 |
-| `props.text` | `string` | — | 查询正文，包含图片 caption。 |
-| `props.caption` | `string` | — | 本次 `notice.images` 中的图片说明拼接结果。 |
-| `props.images` | `array` | — | 本次 `notice` 显式传入的图片对象。 |
+| `props.caption` | `string` | — | 按顺序换行连接的非空图片说明（来自 WM 顶层 `episodic_images`）。 |
+| `props.images` | `array` | — | 目标快照 `episodic_images` 提取的原始图片对象。 |
 | `props.importance` | `number` | `[0, 1]` | 创建时的重要性。 |
 | `props.score` | `number` | `[0, 1]` | 当前评分。 |
 | `props.last_feedback_id` | `string \| null` | — | 当前最后一次反馈 ID。 |
 | `props.score_updated_at_ms` | `number \| null` | 非负整数 | 当前评分更新时间。 |
 | `props.created_at_ms` | `number` | 非负整数 | Episode 创建时间。 |
 
-- `episode_json.original_observation` 保存目标快照原文，包括其中已有的 `goal`、`em_context` 和被 `exclude_paths` 排除的字段。排除路径只影响差异计算，不能代替写入 WM 前的脱敏。SDK 不从快照自动提取图片。
+- `episode_json.original_observation` 保存过滤后的目标快照观察（`exclude_paths` 同时约束策略输入、变化、证据与 `original_observation`）。节点的 `props.images`、`props.caption` 必须与 `episode_json` 内相应字段一致。`query` 匹配 `episode_json.summary_zh` 和 `caption`，不搜索整个原始观察。
+- `episode_json.associated?: true`（可选内部标记）：存在于开放对象 `episode_json` 中，不改变 `EM_SCHEMA`（`schema_version: 1`）。未设置或被 `WM.reflect` 改写 `outcome` 清除时，表示该节点待下次 `WM.associate` 增量（重）建入边。
+- `episode_json.outcome`（可选）：`"success" | "failure" | "unknown"`，与 `score` 解耦。
 - `episode_json.source.delta_json` 是 Delta entry 的 `delta_json` 的 JSON 字符串；`episode_json.semantic_delta` 则是 `semantic_delta_json` 的对象副本。SDK 读取时核对两组内容。
 - List/KvMap 的逻辑路径可使用条目 ID 或键；语义路径以 `original_observation` 开头。回查原始快照请用 `evidence_paths`，删除项可指向仍存在的祖先。
 
